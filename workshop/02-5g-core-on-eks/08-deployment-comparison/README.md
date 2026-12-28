@@ -17,19 +17,20 @@ Use the [single-host report](../../01-5g-core-on-ec2/04-city-traffic/README.md) 
 | Mean ping RTT (ms) | | | |
 | UPF CPU, memory, sample time | | | |
 | Host or node utilization under load | | | |
-| Recovery time to first passing test | | | |
+| Observed time to replacement Pod Ready (s) | N/A | | |
+| Time to first verified 30-second test completion (s) | N/A | | |
 | Pass, fail, or inconclusive | | | |
 
 Keep the payload at 1,200 bytes and the offered load at 1.2 Mbit/s. Collect CPU and memory at the same point in the run. Record the units. For example, `250m` in Kubernetes represents one quarter of a CPU core. Compare like scopes and sampling windows. A Pod measurement excludes the other workloads on its node. Ping RTT includes the return path and differs from one-way camera delay.
 
-## 2. Optional second run on the same cluster
+## 2. Reset the lab for another run
 
-Skip this section if you are following the reading path or already measured both profiles. Save Run A outside the cluster, including its placement and image IDs. This reset deletes the lab subscriber and active sessions. Verify the context and lab releases as in [chapter 09](../09-cleanup/README.md). Stop the UE in terminal B with **Ctrl+C**.
+Skip this section if you are finished testing. Save the current run outside the cluster, including its placement, image IDs, and recovery measurements. This reset deletes the lab subscriber and active sessions. Verify the context and lab releases as in [chapter 09](../09-cleanup/README.md). Stop the UE in terminal B with **Ctrl+C**.
 
 ```bash
 kubectl config current-context
 helm list -n "$NS"
-echo "Run A files in $RUN"
+echo "Current site: $UPF_SITE. Files: $RUN"
 ```
 
 Only on your dedicated cluster, remove the application workloads. Keep the namespace, cluster, and chart checkout.
@@ -39,10 +40,14 @@ kubectl -n "$NS" delete -f "$LAB/assets/receiver.yaml" --wait
 helm uninstall fru -n "$NS" --wait
 helm uninstall free5gc-helm -n "$NS" --wait
 kubectl -n "$NS" get pods
-export UPF_SITE=edge-a
 ```
 
-Wait until all lab Pods have gone. Resume at **[chapter 03, step 2](../03-deploy-5g-core/README.md)** to rebuild the Helm arguments and use a fresh results directory. Expect the UPF selector to read `edge-a`. Verify placement, recreate the subscriber, and repeat chapters 05–06. Return here with both reports. Check that the image IDs and other test conditions match before attributing a difference to placement.
+Wait until all lab Pods have gone. Choose the next placement.
+
+- **Run B after a central baseline.** Run `export UPF_SITE=edge-a`.
+- **Recovery after UPF replacement.** Leave `UPF_SITE` at the original site. Treat this as a fresh run and exclude the reset from receiver recovery timing.
+
+Resume at **[chapter 03, step 2](../03-deploy-5g-core/README.md)** to rebuild the Helm arguments and use a fresh results directory. Expect the UPF selector to match `$UPF_SITE`. Verify placement, recreate the subscriber, and repeat chapters 05–06. For comparable recovery results, repeat **chapter 07, steps 1–3** on Run B before scaling. Mark both recovery rows `Not measured` if you skip this exercise. Return here with both reports. Check that the image IDs and other test conditions match before attributing a difference to placement.
 
 ## 3. Interpret an example
 

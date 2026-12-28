@@ -6,11 +6,13 @@ The city plans to add cameras. Before changing a 5G network function, observe wh
 
 ## 1. Observe resource use
 
-In terminal A, collect a baseline. For a sample under load, repeat the iperf3 command from chapter 06 while running `kubectl top` in a third shell with the lab kubeconfig and namespace. Record the sampling time. Metrics Server reports recent consumption over a window.
+Keep terminal A open from chapter 06. Collect a separate idle snapshot. For a sample under load, run `measure_camera load` in terminal A and run the metrics block below in a third shell during the stream. Use the lab kubeconfig, namespace, and the same `RUN` path there. Each sample gets its own directory. Metrics Server reports recent consumption over a window.
 
 ```bash
-kubectl top nodes | tee "$RUN/nodes.txt"
-kubectl -n "$NS" top pods --containers | tee "$RUN/containers.txt"
+METRICS=$(mktemp -d "${RUN:?}/metrics.XXXXXX")
+date -u | tee "${METRICS:?}/time.txt"
+kubectl top nodes | tee "$METRICS/nodes.txt"
+kubectl -n "$NS" top pods --containers | tee "$METRICS/containers.txt"
 kubectl -n "$NS" get deployments
 kubectl -n "$NS" get pods -l app=control-center -o wide
 ```
@@ -19,7 +21,7 @@ Compare UPF CPU and memory with the node totals. In the AWS console, open **Clou
 
 ## 2. Replace one receiver
 
-Wait until the test ends. Confirm the current context, namespace, and one receiver replica. Save its UID and delete only that lab Pod. The Deployment's ReplicaSet should create a replacement.
+Return to terminal A and wait until the test ends. Confirm the current context, namespace, and one receiver replica. Save its UID and delete only that lab Pod. The Deployment's ReplicaSet should create a replacement.
 
 ```bash
 kubectl config current-context
@@ -28,16 +30,55 @@ old=$(kubectl -n "$NS" get pod -l app=control-center -o jsonpath='{.items[0].met
 kubectl -n "$NS" get pod "$old" -o custom-columns='NAME:.metadata.name,UID:.metadata.uid,IP:.status.podIP'
 ```
 
+Run the following block once. It starts the clock just before requesting deletion. It waits for a new Ready Pod, removes the old mapping using the saved `RX`, then runs the same 30-second camera test against the replacement. Keep the UE and UPF running. A failure here warrants investigation before any scaling exercise.
+
 ```bash
-kubectl -n "$NS" delete pod "${old:?}"
-kubectl -n "$NS" rollout status deploy/control-center --timeout=3m
-kubectl -n "$NS" get pods -l app=control-center -o custom-columns='NAME:.metadata.name,UID:.metadata.uid,IP:.status.podIP,READY:.status.containerStatuses[0].ready'
-kubectl -n "$NS" logs deploy/control-center
+check_recovery() {
+  RECOVERY=$(mktemp -d "${RUN:?}/replacement.XXXXXX") || return 1
+  local uid new_uid
+  uid=$(kubectl -n "$NS" get pod "${old:?}" -o jsonpath='{.metadata.uid}') || return 1
+  echo "$uid $RX" > "$RECOVERY/old.txt"
+  started=$(date +%s)
+  echo "$started" > "$RECOVERY/start.txt"
+  kubectl -n "$NS" delete pod "$old" --wait=false || return 1
+  kubectl -n "$NS" wait --for=delete "pod/$old" --timeout=3m || return 1
+  kubectl -n "$NS" rollout status deploy/control-center --timeout=3m || return 1
+  kubectl -n "$NS" wait --for=condition=Ready pod -l app=control-center --timeout=3m || return 1
+  ready=$(date +%s)
+  new_uid=$(kubectl -n "$NS" get pod -l app=control-center -o jsonpath='{.items[0].metadata.uid}') || return 1
+  [[ -n "$new_uid" && "$new_uid" != "$uid" ]] || return 1
+  unbind_receiver || return 1
+  RX=$(receiver_ip) || return 1
+  [[ -n "$RX" ]] || return 1
+  echo "$new_uid $RX" > "$RECOVERY/new.txt"
+  echo "Observed Ready after $((ready - started)) s" | tee "$RECOVERY/ready.txt"
+  bind_receiver || return 1
+  measure_camera recovery
+}
+check_recovery
 ```
 
-Identify a new UID and check that iperf3 is listening. A replacement may get another IP. Kubernetes restores the desired replica count. Any active iperf3 connection would still have ended.
+Compare `old.txt` and `new.txt` in `$RECOVERY`. The UID must change even if the IP stays the same. If the test fails after the new mapping is verified, rerun only `measure_camera recovery`. Keep the original start time. Each attempt has a separate directory. If setup failed, correct it before starting a new trial.
 
-## 3. Scale out and back
+## 3. Record the first passing test
+
+Check the new peer, tunnel path, and full 30-second receiver average as in chapter 06. **Only after a verified result of at least 1.0 Mbit/s**, record the completion time for that attempt.
+
+```bash
+finished=$(cat "$SAMPLE/end.txt")
+echo "First passing test completed after $((finished - started)) s" | tee "$RECOVERY/pass.txt"
+echo "$SAMPLE" > "$RECOVERY/passing-sample.txt"
+```
+
+This interval includes detection, route updates, retries, and the full measurement window. It is an upper bound on time to a verified result. It cannot tell you the exact outage duration. If no attempt passes, record **no passing test**. Keep the readiness observation separate. Close the measurement before scaling.
+
+## 4. Scale out and back
+
+Remove the test mapping while `RX` still identifies the measured Pod. Scaling down could remove that Pod.
+
+```bash
+unbind_receiver
+```
 
 ```bash
 kubectl -n "$NS" scale deploy/control-center --replicas=2
@@ -53,16 +94,9 @@ kubectl -n "$NS" rollout status deploy/control-center --timeout=3m
 kubectl -n "$NS" get pods -l app=control-center -o wide
 ```
 
-Wait for a single running receiver. Remove the earlier test mapping before reusing its old address.
+Wait for a single running receiver. If you want another traffic sample, refresh `RX` with `RX=$(receiver_ip)`, run `bind_receiver`, and use `measure_camera after-scale`. Keep that sample outside the recovery interval.
 
-```bash
-upf iptables -t nat -D POSTROUTING "${rule[@]}"
-ue ip route del "$RX/32" dev ueTun0
-```
-
-Repeat chapter 06 with a fresh `RX` to verify application recovery. Save the original results first or change `RUN` to a new private directory. Record the time from deletion to the first passing receiver test separately from Pod readiness.
-
-## 4. Apply the lesson to the core
+## 5. Apply the lesson to the core
 
 Would adding a second UPF replica automatically split the camera session?
 

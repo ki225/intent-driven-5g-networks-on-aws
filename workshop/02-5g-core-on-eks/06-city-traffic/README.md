@@ -13,7 +13,8 @@ kubectl -n "$NS" apply -f "$LAB/assets/receiver.yaml"
 kubectl -n "$NS" rollout status deploy/control-center --timeout=3m
 kubectl -n "$NS" get pods -l app=control-center -o wide
 kubectl -n "$NS" logs deploy/control-center
-RX=$(kubectl -n "$NS" get pod -l app=control-center -o jsonpath='{.items[0].status.podIP}')
+receiver_ip() { kubectl -n "$NS" get pod -l app=control-center -o jsonpath='{.items[0].status.podIP}'; }
+RX=$(receiver_ip)
 ue() { kubectl -n "$NS" exec deploy/fru-freeranue-ue -c ue -- "$@"; }
 upf() { kubectl -n "$NS" exec deploy/free5gc-helm-free5gc-upf-upf -c upf -- "$@"; }
 UE_IP=$(ue ip -o -4 addr show dev ueTun0 | awk '{split($4,a,"/"); print a[1]}')
@@ -27,8 +28,6 @@ Check for a listening server on port 5201, a single receiver on `edge-b`, and th
 A Pod can contact the receiver directly over the VPC. Force this destination through the UE tunnel. Check the UPF's forwarding setting and the return route to the UE.
 
 ```bash
-ue ip route replace "${RX:?}/32" dev ueTun0 src "${UE_IP:?}"
-ue ip route get "$RX" from "$UE_IP"
 upf cat /proc/sys/net/ipv4/ip_forward
 upf ip link show upfgtp
 upf ip route get "$UE_IP"
@@ -36,36 +35,80 @@ upf ip route get "$RX"
 upf iptables -t nat -L POSTROUTING -n -v
 ```
 
-Expect `ueTun0` for the camera, forwarding value `1`, `upfgtp` for the return path, and `eth0` toward the receiver. If the UPF has created `upfgtp` but lacks a UE route, run `upf ip route replace "$UE_IP/32" dev upfgtp` and repeat the lookup. If the interface or iptables tool is missing, check the UPF logs and image before continuing.
+Expect forwarding value `1`, `upfgtp` for the return path, and `eth0` toward the receiver. If the UPF has created `upfgtp` but lacks a UE route, run `upf ip route replace "$UE_IP/32" dev upfgtp` and repeat the lookup. If the interface or iptables tool is missing, check the UPF logs and image before continuing.
 
-The VPC has no route to the UE pool. Translate this UE's source address to the UPF Pod address for this receiver only. Run the following **inside the lab UPF Pod** through the `upf` function. Never apply the rule on a worker.
+The VPC has no route to the UE pool. Use the `upf` function to translate only this UE and receiver pair inside the lab UPF Pod. The following functions add a host route in the UE Pod and put a tagged rule before any broader MASQUERADE rules. Keep the same terminal for chapter 07. Never run the iptables commands on a worker.
 
 ```bash
-rule=(-s "$UE_IP/32" -d "$RX/32" -o eth0 -j MASQUERADE)
-upf iptables -t nat -C POSTROUTING "${rule[@]}" 2>/dev/null ||
-  upf iptables -t nat -A POSTROUTING "${rule[@]}"
-ue ping -I ueTun0 -c 5 "$RX" | tee "$RUN/ping.txt"
+tag="camera-${RUN##*/}"
+bind_receiver() {
+  rule=(-s "${UE_IP:?}/32" -d "${RX:?}/32" -o eth0 -m comment --comment "$tag" -j MASQUERADE)
+  ue ip route replace "$RX/32" dev ueTun0 src "$UE_IP" || return 1
+  ue ip route get "$RX" from "$UE_IP" || return 1
+  if upf iptables -t nat -C POSTROUTING "${rule[@]}" 2>/dev/null; then
+    upf iptables -t nat -D POSTROUTING "${rule[@]}" || return 1
+  fi
+  upf iptables -t nat -I POSTROUTING 1 "${rule[@]}" || return 1
+  upf iptables -t nat -nvxL POSTROUTING --line-numbers
+}
+unbind_receiver() {
+  upf iptables -t nat -D POSTROUTING "${rule[@]}" &&
+    ue ip route del "$RX/32" dev ueTun0
+}
+bind_receiver
 ```
 
-Record the average round-trip time (RTT). If there are no replies, check the session in terminal B, both route lookups, and the ICMP policy. Keep the tunnel binding in place.
+Confirm the UE route uses `ueTun0` and rule 1 has the lab tag and both addresses. Stop on errors. Never flush the chain. Call `unbind_receiver` before changing `RX` while the same UE and UPF are running.
 
 ## 3. Send the camera stream
 
+Define the test once. Every call creates a separate directory under the placement's `RUN` folder from chapter 03. The test saves the completion timestamp immediately after iperf3 returns, before gathering logs. A successful command still needs a receiver verdict.
+
 ```bash
-ue iperf3 -c "$RX" -p 5201 -B "$UE_IP" --bind-dev ueTun0 \
-  -u -b 1200K -l 1200 -t 30 -i 1 --get-server-output | tee "$RUN/camera.txt"
-kubectl -n "$NS" logs deploy/control-center --tail=45 | tee "$RUN/receiver.txt"
-upf iptables -t nat -L POSTROUTING -n -v
-kubectl -n "$NS" get pods -o wide | tee "$RUN/placement.txt"
-kubectl -n "$NS" get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.containerStatuses[*].imageID}{"\n"}{end}' > "$RUN/images.txt"
+measure_camera() {
+  SAMPLE=$(mktemp -d "${RUN:?}/${1:?}.XXXXXX") || return 1
+  echo "Evidence: $SAMPLE"
+  upf iptables -t nat -nvxL POSTROUTING --line-numbers > "$SAMPLE/nat-before.txt" || return 1
+  ue iperf3 -c "$RX" -p 5201 -B "$UE_IP" --bind-dev ueTun0 \
+    -u -b 1200K -l 1200 -t 30 -i 1 --get-server-output 2>&1 | tee "$SAMPLE/camera.txt"
+  local status="${PIPESTATUS[*]}"
+  date +%s > "$SAMPLE/end.txt"
+  kubectl -n "$NS" logs deploy/control-center --tail=45 | tee "$SAMPLE/receiver.txt"
+  upf iptables -t nat -nvxL POSTROUTING --line-numbers > "$SAMPLE/nat-after.txt"
+  kubectl -n "$NS" get pods -o wide | tee "$SAMPLE/placement.txt"
+  kubectl -n "$NS" get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.containerStatuses[*].imageID}{"\n"}{end}' > "$SAMPLE/images.txt"
+  grep -F "$tag" "$SAMPLE"/nat-{before,after}.txt
+  [[ "$status" == "0 0" ]]
+}
 ```
 
-The offered load is 1.2 Mbit/s with 1,200-byte datagrams. Look for the UPF Pod's address as the receiver's peer and an increased NAT rule counter for new connections. If the peer is the UE Pod's VPC address, discard that run. If the TCP control connection works but UDP fails, check UDP 5201 and GTP-U on N3.
+Run the path check and record the average round-trip time (RTT).
+
+```bash
+PING_LOG=$(mktemp "$RUN/ping.XXXXXX")
+ue ping -I ueTun0 -c 5 "$RX" | tee "${PING_LOG:?}"
+```
+
+If there are no replies, check the session in terminal B, both route lookups, and the ICMP policy. Keep the tunnel binding in place.
+
+```bash
+measure_camera baseline
+echo "Baseline saved in $SAMPLE"
+```
+
+The offered load is 1.2 Mbit/s with 1,200-byte datagrams. Match the current receiver report to this test and verify its peer is the UPF Pod IP. Discard a run that shows the UE Pod's VPC address. Compare the tagged rule's counters for new connections. NAT counts connection setup, so these counters cannot measure the stream's packet count or bitrate. If they stay flat, inspect rule order, addresses, and the peer, then retry with a fresh connection. Keep the verdict inconclusive if you cannot verify the path.
+
+If the TCP control connection works but UDP fails, check UDP 5201 and GTP-U on N3.
 
 ## 4. Decide whether the stream passes
 
 Copy the full-run **receiver** bitrate, jitter, and lost/total datagrams to the [worksheet](../08-deployment-comparison/README.md). A receiver result of 980 Kbit/s is 0.98 Mbit/s and fails, even when the sender reports 1.20 Mbit/s. Missing receiver data leaves the test inconclusive.
 
-**Checkpoint** — Save the evidence before replacing any Pods. The temporary routes and NAT rule live in the UE and UPF Pod network namespaces. If a Pod changes IP, repeat the path checks with fresh addresses.
+## 5. Handle address changes
+
+- **Receiver only.** Use the replacement sequence in [chapter 07](../07-scaling-and-self-healing/README.md). The PDU session can stay up.
+- **UPF replacement or IP change.** Stop the test and the UE process in terminal B. Record the old endpoint. A new UPF loses the forwarding rules, and the SMF and gNB can still hold the old IP. On the dedicated lab, use [chapter 08, step 2](../08-deployment-comparison/README.md) to reset the releases **at the current site**. Keep `UPF_SITE` unchanged. This clears the test subscriber. Verify that the restarted SMF and gNB both resolve the current headless Service endpoint and check PFCP association and N2 setup again. Recreate the subscriber, register one UE, and establish a fresh PDU session. Recheck `ueTun0` and repeat this chapter from step 1 to rebuild the routes and NAT rule.
+
+**Checkpoint** — Keep the baseline directory and the active receiver mapping for chapter 07.
 
 [← Previous](../05-ran-connectivity/README.md) · [Next · Explore scaling and self-healing →](../07-scaling-and-self-healing/README.md)
