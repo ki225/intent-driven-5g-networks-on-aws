@@ -10,3 +10,7 @@ Can a traffic camera deliver at least 1.0 Mbit/s to the city's control center? B
 Start with either workshop. You can also use the sample results without an AWS account.
 
 [Workshop guide](workshop/README.md) · [EC2 cleanup](workshop/01-5g-core-on-ec2/06-cleanup/README.md) · [EKS cleanup](workshop/02-5g-core-on-eks/09-cleanup/README.md)
+
+## architecture
+
+![5GCityVerse on AWS architecture](docs/architecture/5gcityverse-aws.png)
