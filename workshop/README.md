@@ -1,0 +1,11 @@
+# Intent-Driven 5G Networks on AWS workshops
+
+Start with a service requirement, follow the packets through a 5G network, and decide whether the application received what it needed. Each workshop includes a hands-on path and sample results you can interpret without an AWS account.
+
+## [Workshop 1 · Deploy a 5G core on Amazon EC2](01-5g-core-on-ec2/README.md)
+
+**75 minutes** · Basic Linux and Docker experience · One prepared EC2 instance
+
+A traffic camera needs to deliver at least 1.0 Mbit/s to the city's control center. Build a single-host network with free5GC and free-ran-ue, measure uplink traffic with iperf3, and decide what else you would need to test before adding more cameras.
+
+[Start with the service target →](01-5g-core-on-ec2/00-introduction/README.md) · [Check prerequisites](01-5g-core-on-ec2/01-environment-setup/README.md) · [Clean up](01-5g-core-on-ec2/06-cleanup/README.md)
