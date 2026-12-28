@@ -1,12 +1,12 @@
-[課程首頁](../README.md)　／　02 · 15 分鐘
+[Workshop home](../README.md) · 02 · 15 min
 
-# 部署 5G 核心網與基地台
+# Deploy the 5G core and base station
 
-路口設備還沒上線。先把核心網和基地台接起來，讓下一章的攝影機有地方註冊。本章的驗收點是 **gNB 收到 AMF 的 NG Setup 回應**。
+Before the camera can register, the base station needs a connection to the core. In this module, you'll start the network and verify that **the gNB receives an NG Setup response from the AMF**.
 
-## 1. 取得實驗設定
+## 1. Get the lab configuration
 
-在終端機 A 下載 [free5GC Compose v4.3.0](https://github.com/free5gc/free5gc-compose/tree/v4.3.0)。這個標籤固定了實驗的設定檔。若已下載，直接進入原目錄。
+In terminal A, download [free5GC Compose v4.3.0](https://github.com/free5gc/free5gc-compose/tree/v4.3.0). This tag pins the configuration files used in the lab. If you already have this release, skip the clone and enter its directory.
 
 ```bash
 cd "$HOME"
@@ -16,14 +16,14 @@ docker compose config --services
 docker compose config --images
 ```
 
-找出 `free5gc-amf`、`free5gc-smf`、`free5gc-upf`、`free5gc-webui` 和 `ueransim`。前三個處理接取、工作階段與封包轉送，後兩個分別提供訂戶管理及無線端模擬。Compose 標籤與各映像的版本號可以不同，請保留實際使用的映像清單。
+Find `free5gc-amf`, `free5gc-smf`, `free5gc-upf`, `free5gc-webui`, and `ueransim` in the service list. The first three handle access, session management, and packet forwarding. The last two provide subscriber management and radio simulation. Record the image list because individual image tags can differ from the Compose release.
 
 > [!NOTE]
-> 這份設定會在主機發布 Webconsole 等服務的連接埠。請使用隔離的實驗主機，確認安全群組未向外部開放這些服務。只需透過 Session Manager 操作。
+> This configuration publishes ports on the host, including the Webconsole port. Use an isolated instance and check that its security groups restrict access to these services. You can complete the lab through Session Manager.
 
-## 2. 啟動核心網
+## 2. Start the core
 
-本次只啟動模擬 5G 無線接取需要的服務，略過其他接取方式。Compose 會一併啟動相依的資料庫及網路功能。
+Start the services for simulated 5G radio access. Compose also starts dependencies such as the database. This lab skips components used for other access types.
 
 ```bash
 docker compose up -d db free5gc-nrf free5gc-webui free5gc-upf
@@ -32,15 +32,15 @@ docker compose ps -a
 curl -sS -o /dev/null -w 'Webconsole HTTP %{http_code}\n' http://127.0.0.1:5000/
 ```
 
-等服務啟動後再檢查一次。預期能看到選定的服務持續執行，Webconsole 回傳 2xx 或重新導向。若容器退出，先讀取對應日誌。
+Give the services time to start, then repeat the last two commands. The selected containers should stay up, and the Webconsole should return a 2xx response or a redirect. If a container exits, inspect its logs.
 
 ```bash
 docker compose logs --tail=50 free5gc-nrf free5gc-amf free5gc-smf free5gc-upf
 ```
 
-如果 UPF 無法建立 GTP 介面，請先回到 [01 的核心模組檢查](../01-environment-setup/README.md)。如果核心網功能在 NRF 就緒前退出，確認 NRF 已正常執行，再重跑上方啟動命令。
+If the UPF cannot create its GTP interface, revisit the [kernel checks in chapter 01](../01-environment-setup/README.md). If a service exited before the Network Repository Function (NRF) was ready, wait for the NRF to start and rerun the startup commands.
 
-## 3. 讓基地台接入核心網
+## 3. Connect the base station
 
 ```bash
 docker compose up -d ueransim
@@ -49,25 +49,25 @@ docker compose logs --tail=40 free5gc-amf
 docker compose images
 ```
 
-在 gNB 日誌尋找 `NG Setup procedure is successful` 或同義訊息，並在 AMF 日誌對照同一時間收到的 NG Setup 請求。訊息文字可能隨映像版本略有差異。
+Look for `NG Setup procedure is successful` or a similar message in the gNB logs. Match the timestamp to the NG Setup request in the AMF logs. The exact wording can vary across image versions.
 
-| 觀察結果 | 下一步 |
+| Observation | Next step |
 | --- | --- |
-| gNB 完成 NG Setup | 記下時間，繼續第 03 章 |
-| gNB 持續重試 SCTP 連線 | 確認主機支援 SCTP、AMF 正常執行，並核對 `config/gnbcfg.yaml` 的 AMF 位址 |
-| AMF 已就緒但 gNB 先前連線失敗 | 在啟動 UE 前執行 `docker compose restart ueransim`，重查本次日誌 |
+| The gNB completes NG Setup | Record the time and continue to chapter 03. |
+| The gNB keeps retrying the SCTP connection | Check host SCTP support, AMF status, and the AMF address in `config/gnbcfg.yaml`. |
+| The AMF is ready now, but the gNB failed to connect earlier | Before starting the UE, run `docker compose restart ueransim` and check the new log entries. |
 
-## 想一想
+## Check your understanding
 
-現在所有容器都在執行，為什麼還看不到攝影機的 IP？
+All containers are running. Why doesn't the camera have an IP address yet?
 
 <details>
-<summary>查看解答</summary>
+<summary>Show answer</summary>
 
-目前 `ueransim` 服務只啟動了 `nr-gnb`。基地台與 AMF 已能交換控制訊息，攝影機端的 `nr-ue` 要到下一章才會啟動。
+The `ueransim` service has started only `nr-gnb`. The base station and AMF can exchange signaling messages. You'll start `nr-ue` for the camera in the next module.
 
 </details>
 
-**完成檢查**　Webconsole 可連線，gNB 已完成 NG Setup。保留容器並讓終端機 A 停在 `$HOME/free5gc-compose`。
+**Checkpoint** — The Webconsole responds and the gNB has completed NG Setup. Leave the containers running and keep terminal A in `$HOME/free5gc-compose`.
 
-[← 上一章](../01-environment-setup/README.md)　·　[下一章　確認 UE 註冊與 PDU 工作階段 →](../03-5g-connectivity/README.md)
+[← Previous](../01-environment-setup/README.md) · [Next · Verify UE registration and PDU sessions →](../03-5g-connectivity/README.md)

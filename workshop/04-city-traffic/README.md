@@ -1,20 +1,20 @@
-[課程首頁](../README.md)　／　04 · 15 分鐘
+[Workshop home](../README.md) · 04 · 15 min
 
-# 發送城市情境流量
+# Send traffic for the city camera scenario
 
-交通中心要驗收路口 A 的攝影機。現在它已經取得 UE 位址，你要讓它傳送 30 秒的模擬影像流量，再用交通中心收到的數據決定能否驗收。
+The camera at intersection A has a UE address. Now send 30 seconds of simulated video traffic and decide whether the control center receives enough data to accept the service.
 
-**本輪條件**　使用 UDP 上行，目標發送速率為 1.2 Mbit/s。接收端全程平均速率至少達到 1.0 Mbit/s 才算達標。用 [iperf3](https://software.es.net/iperf/invoking.html) 產生定速封包，不需要攝影機或影片檔。
+**Test conditions** — Send UDP traffic upstream at a target rate of 1.2 Mbit/s. The receiver must average at least 1.0 Mbit/s over the full run. You'll use [iperf3](https://software.es.net/iperf/invoking.html) to generate a steady stream of packets, so you can complete the test without a camera or video file.
 
 ```text
-終端機 A                                                        終端機 B
-攝影機 → UE 的 TUN 介面 → 模擬 gNB → UPF → 主機的 br-free5gc → 交通中心
-         10.60.x.x                                      UDP 5201
+Terminal A                                                     Terminal B
+Camera → UE tunnel → Simulated gNB → UPF → Host bridge → Control center
+         10.60.x.x                         br-free5gc    UDP 5201
 ```
 
-## 1. 讓交通中心開始接收
+## 1. Start the receiver at the control center
 
-在 **EC2 終端機 B** 執行。接收端只監聽本次實驗的 Docker 橋接位址。先看位址是否存在，再啟動伺服器。
+In **EC2 terminal B**, find the IPv4 address of the lab's Docker bridge. The receiver will listen only on that address.
 
 ```bash
 ip -4 addr show dev br-free5gc
@@ -22,17 +22,17 @@ DN_IP=$(ip -o -4 addr show dev br-free5gc | awk 'NR==1 {split($4,a,"/"); print a
 echo "$DN_IP"
 ```
 
-預設通常是 `10.100.200.1`。如果沒有位址，回到第 02 章檢查 Compose 網路。記下實際位址，再執行以下命令。
+The default address is usually `10.100.200.1`. If no address appears, check the Compose network from chapter 02. Record the actual address, then start the server.
 
 ```bash
 iperf3 -s -B "${DN_IP:?Missing bridge address}" -p 5201
 ```
 
-看到 `Server listening on 5201` 後，讓終端機 B 保持開啟。iperf3 使用 TCP 建立測試控制連線，測試資料使用 UDP，兩者都須能從實驗網路抵達接收端。
+Leave terminal B open when you see `Server listening on 5201`. The iperf3 control connection uses TCP and the test stream uses UDP. Both protocols must be able to reach the receiver from the lab network.
 
-## 2. 將發送端綁定到攝影機
+## 2. Bind the sender to the camera's tunnel
 
-回到 **EC2 終端機 A**。輸入第 03 章記下的介面、UE 位址和步驟 1 的接收端位址。IP 不含 `/32` 或 `/24`。
+In **EC2 terminal A**, enter the interface name and UE address from chapter 03, then the receiver address from step 1. Omit the `/32` or `/24` prefix length.
 
 ```bash
 cd "$HOME/free5gc-compose"
@@ -44,11 +44,11 @@ sudo nsenter -t "${UE_PID:?UE container missing}" -n ip -4 addr show dev "$UE_IF
 sudo nsenter -t "$UE_PID" -n ip route get "$DN_IP" from "$UE_IP" oif "$UE_IF"
 ```
 
-`nsenter -n` 讓主機上的工具使用 UERANSIM 容器的網路。核對第一段輸出有你輸入的 UE 位址，第二段路由的 `dev` 指向同一個 `uesimtun` 介面。若路由不可達或介面不符，請先查下方排錯表。
+The `nsenter -n` command lets tools on the host use the UERANSIM container's network namespace. Check that the first output shows the UE address you entered and the route's `dev` field names the same `uesimtun` interface. If the route is unreachable or the interface differs, see the troubleshooting table below before continuing.
 
-## 3. 發送一輪上行流量
+## 3. Send one uplink stream
 
-在 **終端機 A** 執行一次，切換到 **終端機 B** 觀察每秒收到的資料。保留兩邊完整輸出。
+Run the following commands once in **terminal A**. Switch to **terminal B** to watch the amount of data arriving each second. Save the full output from both terminals.
 
 ```bash
 date -u
@@ -57,19 +57,19 @@ sudo nsenter -t "$UE_PID" -n iperf3 -c "$DN_IP" -p 5201 \
   -u -b 1200K -l 1200 -t 30 -i 1 --get-server-output
 ```
 
-| 參數 | 在本次實驗的用途 |
+| Option | Purpose |
 | --- | --- |
-| `-B`、`--bind-dev` | 指定 UE 位址與通道，避免直接走一般容器網路 |
-| `-u -b 1200K` | 產生目標速率為 1,200,000 bit/s 的 UDP 流量 |
-| `-l 1200` | 每個 UDP 資料報使用 1,200 bytes |
-| `-t 30 -i 1` | 持續 30 秒，每秒顯示一次統計 |
-| `--get-server-output` | 測試結束時將接收端輸出帶回終端機 A |
+| `-B` and `--bind-dev` | Bind to the UE address and tunnel interface to avoid the direct container network path. |
+| `-u -b 1200K` | Send UDP traffic at a target rate of 1,200,000 bit/s. |
+| `-l 1200` | Use 1,200 bytes per UDP datagram. |
+| `-t 30 -i 1` | Run for 30 seconds and report every second. |
+| `--get-server-output` | Return the receiver's output to terminal A after the test. |
 
-## 4. 驗收這次服務
+## 4. Evaluate the service
 
-先確認終端機 A 的本機來源位址與 UE 位址一致，再到終端機 B 看完整 30 秒的摘要。UPF 會進行來源位址轉換，因此接收端可能看到 UPF 的位址。請用測試時間與連接埠對照同一輪紀錄。
+Verify that the local source address in terminal A matches the UE address. Then read the full 30-second summary in terminal B. The UPF translates source addresses, so the receiver may see the UPF address. Match the two reports by test time and port.
 
-以下為簡化的示意輸出，實測數字會隨環境改變。
+The following example shows a simplified summary. Your measurements will vary.
 
 ```text
 Interval          Bitrate         Jitter      Lost/Total Datagrams
@@ -77,42 +77,42 @@ Interval          Bitrate         Jitter      Lost/Total Datagrams
 0.00-30.00 sec    1.19 Mbits/sec  0.340 ms     30/3750 (0.8%)    receiver
 ```
 
-這一輪的 **receiver 為 1.19 Mbit/s，達標**。第 00 章只設定了速率門檻，仍應記錄遺失率與抖動，供後續分析。不要用 `sender` 數值或某一秒的峰值代表整輪結果。
+**The sample passes.** The receiver averaged 1.19 Mbit/s, above the 1.0 Mbit/s target. Only throughput determines the verdict in this lab. Keep loss and jitter for later analysis. A single peak reading or the sender's rate cannot establish the result for the full run.
 
-將本次數據填入下表。若輸出使用 Kbit/s，1,000 Kbit/s 等於 1 Mbit/s。
+Record your run below. If iperf3 reports Kbit/s, use 1,000 Kbit/s = 1 Mbit/s.
 
-| 測試時間 UTC | UE 位址 / 介面 | 發送速率 | 接收速率 | 遺失率 | 判定與理由 |
+| Time (UTC) | UE address / interface | Sender rate | Receiver rate | Loss | Verdict and reason |
 | --- | --- | ---: | ---: | ---: | --- |
-| 自行填寫 | | | | | |
+| Your run | | | | | |
 
-## 想一想
+## Check your understanding
 
-三台攝影機都設定為 1.2 Mbit/s。依照同一個驗收條件，哪些可以簽收？
+Three cameras each attempt to send 1.2 Mbit/s. Which installations can the control center accept under the same criteria?
 
-| 路口 | 發送端 | 接收端 | 觀測期間 |
+| Intersection | Sender | Receiver | Evidence |
 | --- | ---: | ---: | --- |
-| A | 1.20 Mbit/s | 1.00 Mbit/s | 完整 30 秒 |
-| B | 1.20 Mbit/s | 950 Kbit/s | 完整 30 秒 |
-| C | 1.20 Mbit/s | 無摘要 | 只取得發送端紀錄 |
+| A | 1.20 Mbit/s | 1.00 Mbit/s | Full 30 seconds |
+| B | 1.20 Mbit/s | 950 Kbit/s | Full 30 seconds |
+| C | 1.20 Mbit/s | No summary | Sender log only |
 
 <details>
-<summary>查看解答</summary>
+<summary>Show answer</summary>
 
-A 剛好達標。B 的接收速率換算後為 0.95 Mbit/s，低於門檻。C 缺少接收端證據，先標為「無法判定」並重測。缺少紀錄和量到零流量是兩種不同狀況。
+A passes exactly at the threshold. B fails because 950 Kbit/s is 0.95 Mbit/s. C is inconclusive. Repeat the test and capture the receiver report. A missing measurement is different from a measured rate of zero.
 
 </details>
 
-## 遇到問題時
+## Troubleshooting
 
-| 現象 | 檢查方式 |
+| Symptom | What to check |
 | --- | --- |
-| 找不到介面、來源位址或 PID | UE 重啟後可能改變。回到第 03 章重查，再從步驟 2 取得新的 PID |
-| 只有 `eth0` 或路由查詢失敗 | 確認對應的 PDU 工作階段仍存在，檢查 UERANSIM 的通道及路由設定，保留介面綁定 |
-| 連線被拒或逾時 | 核對 B 的監聽位址、連接埠與 UPF 轉送狀態。先確認 TCP 控制連線能建立 |
-| 發送端有數據但接收端無摘要 | 等測試結束，核對 B 的 UDP 統計及測試時間，再檢查 UPF 和主機防火牆是否允許實驗網段的流量 |
+| Missing interface, source address, or PID | The UE may have restarted. Check chapter 03 again, then repeat step 2 to get the current PID. |
+| Only `eth0` appears or the route lookup fails | Confirm the PDU session is active and inspect the UERANSIM tunnel and routes. Keep the sender bound to the UE tunnel. |
+| Connection refused or timed out | Check the listening address and port in B and the forwarding state of the UPF. Confirm that the TCP control connection succeeds. |
+| Sender statistics appear without a receiver summary | Wait for the run to end. Check the time and UDP statistics in B. Verify that the UPF and host firewall allow the lab traffic. |
 
-**完成檢查**　你已從 UE 通道送出情境流量，並能用當輪接收端的證據說明結果。未達標也是有效的實驗結果，請保留原始紀錄。
+**Checkpoint** — You sent traffic through the UE tunnel and can explain the outcome using receiver measurements. A failed acceptance test is a valid result. Keep the original logs.
 
-在終端機 B 按 `Ctrl+C` 停止接收端。若要重測，從步驟 1 再次開始。完成本次工作坊後，請回課程首頁執行清理。
+Press `Ctrl+C` in terminal B to stop the receiver. To repeat the test, start at step 1. When you're finished, follow the cleanup steps on the workshop home page.
 
-[← 上一章](../03-5g-connectivity/README.md)　·　[結束實驗並清理資源 →](../README.md#暫停與清理)
+[← Previous](../03-5g-connectivity/README.md) · [Clean up lab resources →](../README.md#cleanup)

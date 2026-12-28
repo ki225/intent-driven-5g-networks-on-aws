@@ -1,56 +1,56 @@
-[課程首頁](../README.md)　／　00 · 5 分鐘
+[Workshop home](../README.md) · 00 · 5 min
 
-# 從城市需求認識 5G
+# Define a 5G service target
 
-交通中心希望收到路口攝影機的影像。工程師說「攝影機已經向 5G 核心網註冊」，你會據此簽收嗎？
+The traffic control center wants a video feed from intersection A. An engineer confirms that the camera has registered with the 5G core. Is that enough to accept the service?
 
-本章要把這句話拆成幾個能逐一驗證的問題。你不需要操作 AWS 主控台。
+In this module, you'll turn the city's request into a measurable target and identify where to collect evidence. You can complete it without opening the AWS console.
 
-## 1. 寫下服務目標
+## 1. Define the acceptance criteria
 
-在意圖驅動網路（Intent-Driven Networking）中，使用者先描述希望得到的服務結果。至於要部署多少資源、選擇哪條路徑，留給後續的網路管理流程決定。
+In intent-driven networking, the user describes the outcome the service must deliver. The network management system can then decide which resources to allocate and which path to use.
 
-| 驗收單欄位 | 路口 A 的需求 |
+| Field | Requirement for intersection A |
 | --- | --- |
-| 服務對象 | 一台路口攝影機 |
-| 傳送方向 | 上行，攝影機送往交通中心 |
-| 測試負載 | 連續 30 秒送出目標速率為 1.2 Mbit/s 的 UDP 流量 |
-| 成功條件 | 同一輪測試的接收端平均速率 ≥ 1.0 Mbit/s |
-| 證據 | UE 位址、通道介面、測試時間與接收端報表 |
+| Device | One traffic camera |
+| Direction | Uplink from the camera to the control center |
+| Test load | Send UDP traffic at a target rate of 1.2 Mbit/s for 30 seconds |
+| Pass condition | Average receiver throughput of at least 1.0 Mbit/s over the same run |
+| Evidence | UE address, tunnel interface, test time, and receiver report |
 
-1.2 Mbit/s 是攝影機嘗試送出的速率，1.0 Mbit/s 是交通中心願意接受的下限。先訂好兩個數字，才能在測試後判斷結果。這次只驗收傳輸速率，影像是否流暢還要看編碼、延遲與抖動。
+The camera attempts to send 1.2 Mbit/s. The control center accepts a minimum of 1.0 Mbit/s. Recording both values before the test makes the result easy to evaluate. This test covers throughput only. Video quality also depends on encoding, latency, and jitter.
 
-## 2. 跟著封包走一遍
+## 2. Trace a packet
 
 ```mermaid
 flowchart LR
-    UE["路口攝影機 UE"] -->|模擬無線鏈路| G["基地台 gNB"]
-    G -->|N3 使用者資料| U["UPF"]
-    U -->|N6| DN["交通中心 iperf3"]
-    G -.->|N2 註冊訊息| A["AMF"]
-    A -.->|工作階段管理| S["SMF"]
-    S -.->|N4 轉送規則| U
+    UE["Camera (UE)"] -->|Simulated radio link| G["Base station (gNB)"]
+    G -->|N3 user traffic| U["UPF"]
+    U -->|N6| DN["Control center (iperf3)"]
+    G -.->|N2 signaling| A["AMF"]
+    A -.->|Session management| S["SMF"]
+    S -.->|N4 forwarding rules| U
 ```
 
-實線是影像流量的方向，虛線是建立連線所需的控制訊息。實驗中，UERANSIM 扮演攝影機的 5G 終端（UE）與基地台（gNB），free5GC 提供核心網，主機上的 iperf3 扮演交通中心。
+Solid arrows trace the camera's traffic. Dashed arrows show the signaling that sets up the connection. UERANSIM simulates the camera's user equipment (UE) and the base station (gNB). The core runs free5GC. An iperf3 server on the host represents the control center.
 
-| 你要回答的問題 | 去哪裡找證據 |
+| Question | Evidence to collect |
 | --- | --- |
-| 基地台連上核心網了嗎？ | gNB 與接取及移動管理功能（AMF）完成 NG Setup |
-| 攝影機可以使用網路嗎？ | UE 註冊成功，工作階段管理功能（SMF）協助建立 PDU 工作階段，UE 取得 IP |
-| 攝影機送出的資料到哪裡了？ | 封包經使用者平面功能（UPF）轉送，交通中心記錄收到的資料量 |
+| Has the base station connected to the core? | The gNB completes NG Setup with the Access and Mobility Management Function (AMF). |
+| Does the camera have a data session? | The UE registers, establishes a Protocol Data Unit (PDU) session with help from the Session Management Function (SMF), and receives an IP address. |
+| Did the traffic reach the control center? | The User Plane Function (UPF) forwards the packets, and the receiver reports the volume of data it received. |
 
-## 想一想
+## Check your understanding
 
-假設維運台顯示 UE 已註冊，交通中心卻沒有任何接收紀錄。你還需要什麼證據？
+The UE has registered, but the control center has no record of incoming traffic. What would you check next?
 
 <details>
-<summary>查看解答</summary>
+<summary>Show answer</summary>
 
-先確認 UE 已建立資料工作階段，並取得通道介面與 IP。接著確認發送程式使用該介面，最後查同一輪接收端的統計。註冊只回答了網路是否接受這台裝置，還沒有證明影像流量抵達。
+Verify that the UE has a PDU session, a tunnel interface, and an IP address. Confirm that the sender uses that interface, then check the receiver's statistics for the same run. Registration confirms that the network accepted the device. You still need evidence of delivery.
 
 </details>
 
-**完成檢查**　你能指出封包會經過哪些元件，也能說明為什麼最後要讀取接收端的速率。
+**Checkpoint** — You can trace the camera's packets and explain why the receiver's rate determines whether the service passes.
 
-[下一章　準備 AWS 實驗環境 →](../01-environment-setup/README.md)
+[Next · Prepare the AWS environment →](../01-environment-setup/README.md)

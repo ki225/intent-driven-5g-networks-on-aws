@@ -1,7 +1,7 @@
 # Intent-Driven 5G Networks on AWS
 
-在 Amazon EC2 上建立一座小型 5G 實驗網路，從路口攝影機的上傳需求出發，追蹤封包如何通過基地台與核心網，最後用接收端數據判斷服務是否達標。
+Build a small 5G network on Amazon EC2 and test whether a traffic camera can deliver the uplink throughput a city needs. Follow packets from a simulated device through the 5G core, then use the receiver's measurements to decide whether the service meets its target.
 
-**[開始 Workshop →](workshop/README.md)**　·　[直接看情境流量實驗](workshop/04-city-traffic/README.md)
+**[Start the workshop →](workshop/README.md)** · [Go to the traffic lab](workshop/04-city-traffic/README.md)
 
-目前提供第 00–04 章繁體中文教材。實作使用 free5GC、UERANSIM 與 iperf3，從已備妥的實驗主機開始。也可以直接閱讀各章的情境與範例數據，不需要建立 AWS 資源。
+Chapters 00–04 use free5GC, UERANSIM, and iperf3 on a prepared EC2 instance. You can also work through the sample results without an AWS account.

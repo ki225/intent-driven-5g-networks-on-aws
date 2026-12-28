@@ -1,34 +1,36 @@
-# 在 AWS 上驗證一項 5G 城市服務需求
+# Test a city's 5G service requirements on AWS
 
-市府要在路口加裝攝影機。維運台顯示設備已連線，交通中心卻還不知道影像是否傳得回來。你負責驗收這條上行路徑。驗收條件很簡單，**每台測試攝影機送出 1.2 Mbit/s 時，交通中心在 30 秒測試期間的平均接收速率至少要有 1.0 Mbit/s**。
+A city is installing a camera at an intersection. The network console shows the camera is online. Can the traffic control center receive its video stream at the required rate?
 
-這次先驗收一台。你會在 Amazon EC2 上啟動 5G 核心網與模擬基地台，讓一台模擬裝置註冊，再送出可量測的 UDP 流量。完成後，你能分別回答「裝置註冊了嗎？」「資料連線建立了嗎？」「應用程式收到足夠的資料了嗎？」
+Your job is to test one camera. **When the camera sends 1.2 Mbit/s for 30 seconds, the control center must receive an average of at least 1.0 Mbit/s.**
 
-## 選擇學習方式
+You'll start a 5G core and a simulated base station on Amazon EC2, register a device, and send UDP traffic. By the end, you'll know how to verify three separate outcomes — device registration, data session establishment, and application throughput.
 
-- **動手實作**　適合會使用 Linux 終端機與 Docker 的開發者。準備一台符合 [01 的條件](01-environment-setup/README.md) 的專用 EC2。保留同一台主機與 Compose 專案，依序完成五章。預計 60 分鐘，另計主機準備與映像下載時間。
-- **閱讀演練**　沒有實驗主機也可以完成。讀完第 00 章，依序回答每章的「想一想」，最後用第 04 章的三組紀錄做驗收。所有示例值均為教學用，請將自己的實測值另外記錄。
+## Choose a learning path
 
-## 課程地圖
+- **Hands-on lab.** You need basic Linux and Docker skills and a dedicated EC2 instance that meets the [environment requirements](01-environment-setup/README.md). Use the same instance and Compose project throughout. Allow about 60 minutes, plus time to prepare the host and download images.
+- **Guided reading.** No AWS account is required. Follow the scenario, answer each review question, and assess the three sample results in chapter 04. All example measurements are illustrative. Record your own results separately if you run the lab.
 
-| 章節 | 完成後可以交付的結果 | 預計時間 |
+## Workshop modules
+
+| Module | What you'll verify | Time |
 | --- | --- | ---: |
-| [00　從城市需求認識 5G](00-introduction/README.md) | 一項可量測的服務目標與封包路徑 | 5 分鐘 |
-| [01　準備 AWS 實驗環境](01-environment-setup/README.md) | 通過主機、核心模組與網路檢查 | 10 分鐘 |
-| [02　部署 5G 核心網與基地台](02-deployment/README.md) | 一座連上核心網的模擬基地台 | 15 分鐘 |
-| [03　確認 UE 註冊與 PDU 工作階段](03-5g-connectivity/README.md) | 裝置識別碼、通道介面與 UE 位址 | 15 分鐘 |
-| [04　發送城市情境流量](04-city-traffic/README.md) | 一份有接收端數據支持的驗收紀錄 | 15 分鐘 |
+| [00 · Define a 5G service target](00-introduction/README.md) | The acceptance criteria and packet path | 5 min |
+| [01 · Prepare the AWS environment](01-environment-setup/README.md) | Host tools, kernel support, and network settings | 10 min |
+| [02 · Deploy the 5G core and base station](02-deployment/README.md) | The base station connects to the core | 15 min |
+| [03 · Verify UE registration and PDU sessions](03-5g-connectivity/README.md) | The device identity, tunnel interface, and UE address | 15 min |
+| [04 · Send traffic for the city camera scenario](04-city-traffic/README.md) | The receiver's throughput against the service target | 15 min |
 
-## 實驗範圍與費用
+## Scope and cost
 
-本課程用單機實驗隔離 5G 資料路徑。無線鏈路由軟體模擬，測試封包留在同一台主機上。課程不需要 5GCityVerse、EKS、實體 SIM 卡或 AI 模型。完成第 04 章時，你會有一份可供日後比較調度效果的基準。
+The lab simulates the radio link and keeps test traffic on a single host. You can run it without 5GCityVerse, Amazon EKS, a physical SIM card, or an AI model. The measurement you collect in chapter 04 gives you a baseline for evaluating future network changes.
 
-自備 AWS 環境會產生 EC2、EBS 與可能的網路費用。請先用 [AWS Pricing Calculator](https://calculator.aws/) 依區域與使用時間估算。中途離開也要依下方步驟收尾。
+If you use your own AWS account, expect charges for EC2, Amazon EBS, and any billable network resources. Use the [AWS Pricing Calculator](https://calculator.aws/) to estimate costs for your Region and runtime. Follow the cleanup steps even if you leave early.
 
-## 暫停與清理
+## Cleanup
 
-1. 若第 04 章的接收端仍在執行，在終端機 B 按 `Ctrl+C`。停止本機的連接埠轉送。
-2. 若已完成第 02 章，在終端機 A 回到本次實驗目錄，先確認列出的容器屬於本次實驗，再停止並移除這組容器。
+1. If the receiver is running, press `Ctrl+C` in terminal B. Stop the port forwarding session on your local computer.
+2. If you deployed the network in chapter 02, return to the lab directory in terminal A. Run the first two commands below and confirm that the listed containers belong to this lab before running the last command.
 
 ```bash
 cd "$HOME/free5gc-compose"
@@ -36,7 +38,7 @@ docker compose ps
 docker compose down
 ```
 
-3. 上述命令保留訂戶資料卷，方便下次使用。若要完全刪除本次實驗的訂戶資料，在確認不需保留後，於相同目錄執行 `docker compose down --volumes`。
-4. 主辦單位提供的主機請依活動規定歸還。自建主機請先保存量測紀錄，再於 EC2 主控台終止本次專用執行個體，檢查有無留存的磁碟區或其他計費資源。停止容器不會停止 EC2 計費。
+3. Compose keeps the subscriber data volume for your next session. To delete the lab's subscriber records, first confirm that you no longer need them, then run `docker compose down --volumes` in the same directory.
+4. If an event organizer provided the instance, follow their instructions for returning it. If you created a dedicated instance, save your measurements, terminate the instance in the EC2 console, and check for retained volumes and other billable resources. Stopping containers leaves the EC2 instance running.
 
-**[從第 00 章開始 →](00-introduction/README.md)**
+**[Start chapter 00 →](00-introduction/README.md)**
