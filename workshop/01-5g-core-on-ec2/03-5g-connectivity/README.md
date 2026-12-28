@@ -1,4 +1,4 @@
-[Workshop home](../README.md) · 03 · 15 min
+[Workshop 1 home](../README.md) · 03 · 15 min
 
 # Verify UE registration and PDU sessions
 
@@ -82,4 +82,4 @@ The `eth0` interface connects directly to the container network. Its traffic can
 
 **Checkpoint** — You have evidence of successful registration, the current `10.60.x.x` address, and the matching TUN interface. Leave the UE running.
 
-[← Previous](../02-deployment/README.md) · [Next · Send traffic for the city camera scenario →](../04-city-traffic/README.md)
+[← Previous](../02-deploy-5g-core/README.md) · [Next · Send traffic for the city camera scenario →](../04-city-traffic/README.md)

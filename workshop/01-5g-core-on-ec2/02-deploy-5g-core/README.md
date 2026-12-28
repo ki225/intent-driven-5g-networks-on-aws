@@ -1,4 +1,4 @@
-[Workshop home](../README.md) · 02 · 15 min
+[Workshop 1 home](../README.md) · 02 · 15 min
 
 # Deploy the 5G core and base station
 

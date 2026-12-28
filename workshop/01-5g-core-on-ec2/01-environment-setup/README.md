@@ -1,4 +1,4 @@
-[Workshop home](../README.md) · 01 · 10 min
+[Workshop 1 home](../README.md) · 01 · 10 min
 
 # Prepare the AWS environment
 
@@ -69,4 +69,4 @@ UERANSIM creates a TUN interface for each data session. Without the TUN device, 
 
 **Checkpoint** — Both terminals connect to the same instance, the host checks pass, and the lab address ranges are available.
 
-[← Previous](../00-introduction/README.md) · [Next · Deploy the 5G core and base station →](../02-deployment/README.md)
+[← Previous](../00-introduction/README.md) · [Next · Deploy the 5G core and base station →](../02-deploy-5g-core/README.md)

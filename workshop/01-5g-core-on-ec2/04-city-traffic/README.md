@@ -1,4 +1,4 @@
-[Workshop home](../README.md) · 04 · 15 min
+[Workshop 1 home](../README.md) · 04 · 15 min
 
 # Send traffic for the city camera scenario
 
@@ -113,6 +113,6 @@ A passes exactly at the threshold. B fails because 950 Kbit/s is 0.95 Mbit/s. C 
 
 **Checkpoint** — You sent traffic through the UE tunnel and can explain the outcome using receiver measurements. A failed acceptance test is a valid result. Keep the original logs.
 
-Press `Ctrl+C` in terminal B to stop the receiver. To repeat the test, start at step 1. When you're finished, follow the cleanup steps on the workshop home page.
+Press `Ctrl+C` in terminal B to stop the receiver. Save both summaries and leave the Compose services running for chapter 05. If you're leaving early, [clean up your resources](../06-cleanup/README.md).
 
-[← Previous](../03-5g-connectivity/README.md) · [Clean up lab resources →](../README.md#cleanup)
+[← Previous](../03-5g-connectivity/README.md) · [Next · Explore single-host deployment limits →](../05-deployment-limitations/README.md)

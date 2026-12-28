@@ -1,4 +1,4 @@
-[Workshop home](../README.md) · 00 · 5 min
+[Workshop 1 home](../README.md) · 00 · 5 min
 
 # Define a 5G service target
 
