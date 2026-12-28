@@ -1,0 +1,11 @@
+# Replace every example value with the details of your lab account.
+account_id              = "123456789012"
+region                  = "ap-northeast-1"
+cluster_name            = "city-5g-lab"
+kubernetes_version      = "REPLACE_WITH_SUPPORTED_MINOR"
+subnet_ids              = ["subnet-REPLACE_A", "subnet-REPLACE_B"]
+cluster_role_arn        = "arn:aws:iam::123456789012:role/REPLACE_CLUSTER_ROLE"
+node_role_arn           = "arn:aws:iam::123456789012:role/REPLACE_NODE_ROLE"
+admin_security_group_id = "sg-REPLACE_WITH_MANAGEMENT_HOST_GROUP"
+ami_id                  = "ami-REPLACE_WITH_LAB_AL2023_IMAGE"
+instance_type           = "m6i.xlarge"
