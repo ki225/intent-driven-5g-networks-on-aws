@@ -39,7 +39,14 @@ In **EC2 terminal A**, run the UE in the background and write its output to a se
 ```bash
 cd "$HOME/fru-compose"
 docker compose up -d ue
+docker compose top ue
+```
+
+The container starts an idle `tail` process. Check the process list for `free-ran-ue ue`. If it is already running, reuse its log and continue to step 4. **Only if no UE process is running**, start one below. Save the printed path with the attempt so you can find the log again after a restart.
+
+```bash
 UE_LOG=$(docker compose exec -T ue mktemp /tmp/camera.XXXXXX)
+echo "UE log in the container: ${UE_LOG:?}"
 docker compose exec -d ue sh -c 'exec ./free-ran-ue ue -c ./uecfg.yaml -n 1 > "$1" 2>&1' sh "${UE_LOG:?}"
 docker compose exec -T ue tail -n 35 "$UE_LOG"
 ```
@@ -68,7 +75,7 @@ Sample output (the core assigns the actual addresses)
 
 In this example, record `ueTun0` and `10.60.0.1`. If you see only `eth0`, check the UE log. For a registration rejection, verify the subscriber and authentication settings. If registration succeeded but no `10.60.x.x` address appears, check the DNN, slice settings, and SMF logs.
 
-After correcting the settings, you can run `docker compose restart ue` on the dedicated lab host. Confirm that the gNB is still connected before repeating step 3.
+After correcting the settings, you can run `docker compose restart ue` on the dedicated lab host. Restarting the container stops the simulator. Confirm the gNB is connected, then repeat steps 3 and 4 to start the UE and verify a fresh registration, PDU session, and tunnel.
 
 ## Check your understanding
 
