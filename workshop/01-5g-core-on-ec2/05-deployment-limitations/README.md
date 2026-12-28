@@ -51,7 +51,7 @@ Save the instance type, image versions, and chapter 04 report as your baseline. 
 | --- | --- | --- |
 | Can all cameras share the available capacity? | One UE sent traffic through one UPF. | Increase concurrent UEs in steps. Compare each stream's throughput and loss with CPU and memory usage. |
 | Would moving the UPF change the path? | The gNB, UPF, and receiver shared a host. | Hold the load constant, place the UPF on a separate host, verify the path, and measure round-trip time and throughput in both layouts. |
-| What happens if a host fails? | Every component depends on the same instance. | In a separate recovery test, record time to resume traffic and whether the UE needs a new PDU session. |
+| What happens if a host fails? | Every component depends on the same instance. | For a separate recovery test, start timing at the interruption and immediately retest when the service returns. Record the first passing 30-second test completion separately from host readiness. Keep load changes outside this interval. |
 
 ### Where Amazon EKS can help
 

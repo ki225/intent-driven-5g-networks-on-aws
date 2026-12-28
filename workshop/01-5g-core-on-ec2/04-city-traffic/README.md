@@ -25,7 +25,9 @@ echo "$DN_IP"
 The default address is usually `10.0.10.1`. If no address appears, check the Compose network from chapter 02. Record the actual address, then start the server.
 
 ```bash
-iperf3 -s -B "${DN_IP:?Missing bridge address}" -p 5201
+SERVER_LOG=$(mktemp "$HOME/camera-server.XXXXXX")
+echo "Receiver log: $SERVER_LOG"
+iperf3 -s -B "${DN_IP:?Missing bridge address}" -p 5201 --forceflush 2>&1 | tee "${SERVER_LOG:?}"
 ```
 
 Leave terminal B open when you see `Server listening on 5201`. The iperf3 control connection uses TCP and the test stream uses UDP. Both protocols must be able to reach the receiver from the lab network.
@@ -49,13 +51,22 @@ The `nsenter -n` command lets tools on the host use the free-ran-ue UE container
 
 ## 3. Send one uplink stream
 
-Run the following commands once in **terminal A**. Switch to **terminal B** to watch the amount of data arriving each second. Save the full output from both terminals.
+Run the following commands once in **terminal A**. Switch to **terminal B** to watch the amount of data arriving each second. Repeat the entire block for each attempt. Each run gets a private directory on the host. The iperf3 client requests a copy of the server output so the two reports stay together.
+
+The [Compose startup script](https://github.com/free-ran-ue/fru-compose/blob/603040bc8f9fada6c0c2110f788f019e63909bdc/script/upf-iptables.sh) already translates traffic leaving the UPF. Read the `src` address and device from its route to the bridge. Inspect the existing rules in order. Leave those rules in place.
 
 ```bash
-date -u
+RUN=$(mktemp -d "$HOME/camera-run.XXXXXX")
+echo "Evidence: ${RUN:?}"
+date -u | tee "$RUN/start.txt"
+docker compose images > "$RUN/images.txt"
+docker compose exec -T upf ip -4 route get "$DN_IP" | tee "$RUN/upf-route.txt"
+docker compose exec -T upf iptables -t nat -nvxL POSTROUTING --line-numbers | tee "$RUN/nat-before.txt"
 sudo nsenter -t "$UE_PID" -n iperf3 -c "$DN_IP" -p 5201 \
   -B "$UE_IP" --bind-dev "$UE_IF" \
-  -u -b 1200K -l 1200 -t 30 -i 1 --get-server-output
+  -u -b 1200K -l 1200 -t 30 -i 1 --get-server-output 2>&1 | tee "$RUN/camera.txt"
+date -u | tee "$RUN/end.txt"
+docker compose exec -T upf iptables -t nat -nvxL POSTROUTING --line-numbers | tee "$RUN/nat-after.txt"
 ```
 
 | Option | Purpose |
@@ -68,7 +79,9 @@ sudo nsenter -t "$UE_PID" -n iperf3 -c "$DN_IP" -p 5201 \
 
 ## 4. Evaluate the service
 
-Verify that the local source address in terminal A matches the UE address. Then read the full 30-second summary in terminal B. The UPF translates source addresses, so the receiver may see the UPF address. Match the two reports by test time and port.
+Verify that the local source address in terminal A matches the UE address. Then read the full 30-second summary in terminal B. Match the reports by time and port. The receiver's peer should match the UPF route's `src` on the bridge network. If it differs, mark the path unverified and investigate before scoring the run.
+
+Compare the first matching MASQUERADE rule in both snapshots. A broader rule can match first. NAT counters reflect new connections and can include other flows, so they cannot establish throughput or prove the camera path alone.
 
 The following example shows a simplified summary. Your measurements will vary.
 
@@ -107,6 +120,7 @@ A passes exactly at the threshold. B fails because 950 Kbit/s is 0.95 Mbit/s. C 
 
 | Symptom | What to check |
 | --- | --- |
+| The UPF restarted or changed address | Stop the test and save the logs. On this dedicated lab, run `docker compose stop ue gnb`. Verify the UPF still has the N3 address `10.0.1.5` expected by the SMF and gNB. Once it is ready, run `docker compose restart smf` and verify PFCP association in the SMF logs. Reconnect the gNB in [chapter 02](../02-deploy-5g-core/README.md), start one UE and confirm a fresh PDU session in [chapter 03](../03-5g-connectivity/README.md), then refresh the PID, addresses, and route before retesting. |
 | Missing interface, source address, or PID | The UE may have restarted. Check chapter 03 again, then repeat step 2 to get the current PID. |
 | Only `eth0` appears or the route lookup fails | Confirm the PDU session is active and inspect the free-ran-ue tunnel and routes. Keep the sender bound to the UE tunnel. |
 | Connection refused or timed out | Check the listening address and port in B and the forwarding state of the UPF. Confirm that the TCP control connection succeeds. |
