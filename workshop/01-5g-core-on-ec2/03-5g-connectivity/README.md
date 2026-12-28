@@ -39,8 +39,9 @@ In **EC2 terminal A**, run the UE in the background and write its output to a se
 ```bash
 cd "$HOME/fru-compose"
 docker compose up -d ue
-docker compose exec -d ue sh -c 'exec ./free-ran-ue ue -c ./uecfg.yaml -n 1 > /tmp/camera.log 2>&1'
-docker compose exec -T ue tail -n 35 /tmp/camera.log
+UE_LOG=$(docker compose exec -T ue mktemp /tmp/camera.XXXXXX)
+docker compose exec -d ue sh -c 'exec ./free-ran-ue ue -c ./uecfg.yaml -n 1 > "$1" 2>&1' sh "${UE_LOG:?}"
+docker compose exec -T ue tail -n 35 "$UE_LOG"
 ```
 
 Wait a few seconds and rerun the last command. Look for the following events in order.
