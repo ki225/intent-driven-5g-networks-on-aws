@@ -87,11 +87,14 @@ measure_camera() {
   local status="${PIPESTATUS[*]}"
   date +%s > "$SAMPLE/end.txt" || return 1
   kubectl -n "$NS" logs deploy/control-center --tail=45 | tee "$SAMPLE/receiver.txt"
-  upf iptables -t nat -nvxL POSTROUTING --line-numbers > "$SAMPLE/nat-after.txt"
+  [[ "${PIPESTATUS[*]}" == "0 0" && -s "$SAMPLE/receiver.txt" ]] || return 1
+  upf iptables -t nat -nvxL POSTROUTING --line-numbers > "$SAMPLE/nat-after.txt" || return 1
   kubectl -n "$NS" get pods -o wide | tee "$SAMPLE/placement.txt"
-  kubectl -n "$NS" get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.containerStatuses[*].imageID}{"\n"}{end}' > "$SAMPLE/images.txt"
-  grep -F "$tag" "$SAMPLE"/nat-{before,after}.txt
-  [[ "$status" == "0 0" ]] || return 1
+  [[ "${PIPESTATUS[*]}" == "0 0" && -s "$SAMPLE/placement.txt" ]] || return 1
+  kubectl -n "$NS" get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.containerStatuses[*].imageID}{"\n"}{end}' > "$SAMPLE/images.txt" || return 1
+  [[ -s "$SAMPLE/images.txt" && "$status" == "0 0" ]] || return 1
+  grep -F "$tag" "$SAMPLE/nat-before.txt" || return 1
+  grep -F "$tag" "$SAMPLE/nat-after.txt" || return 1
   touch "$SAMPLE/stream-complete"
 }
 ```

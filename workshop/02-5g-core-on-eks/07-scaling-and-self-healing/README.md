@@ -79,24 +79,33 @@ Compare `old.txt` and `new.txt` in `$RECOVERY`. The UID must change even if the 
 
 ## 3. Record the first passing test
 
-Check the new peer, tunnel path, and full 30-second receiver average as in chapter 06. **Only after a verified result of at least 1.0 Mbit/s**, record the completion time for that attempt.
+Define this function first. It checks the current trial, the evidence marker, the time interval, and the receiver rate you enter.
 
 ```bash
 record_pass() {
-  local started finished
+  local started finished rate
   [[ -n "${RECOVERY:-}" && "${SAMPLE:-}" == "$RECOVERY"/recovery.* ]] || return 1
   [[ -f "$SAMPLE/stream-complete" && -s "$RECOVERY/new.txt" && ! -e "$RECOVERY/pass.txt" ]] || return 1
   started=$(cat "$RECOVERY/start.txt") || return 1
   finished=$(cat "$SAMPLE/end.txt") || return 1
   [[ "$started" =~ ^[0-9]+$ && "$finished" =~ ^[0-9]+$ ]] || return 1
   (( finished >= started )) || return 1
+  read -rp 'Verified full-run receiver rate in Mbit/s (blank to skip): ' rate || return 1
+  [[ "$rate" =~ ^[0-9]+([.][0-9]+)?$ ]] || return 1
+  LC_ALL=C awk -v rate="$rate" 'BEGIN { exit !(rate >= 1.0) }' || return 1
   echo "$SAMPLE" > "$RECOVERY/passing-sample.txt" || return 1
-  echo "First passing test completed after $((finished - started)) s" | tee "$RECOVERY/pass.txt"
+  echo "First passing test completed after $((finished - started)) s at $rate Mbit/s" > "$RECOVERY/pass.txt" || return 1
+  cat "$RECOVERY/pass.txt"
 }
-record_pass || echo "No new pass recorded. Check the trial, stream, and timestamps."
 ```
 
-The `stream-complete` file confirms the client and log capture completed. You still decide whether the receiver passed. The guard rejects a stale sample, an incomplete client run, an invalid interval, or a second verdict for the same trial.
+Check `$SAMPLE/camera.txt` and `$SAMPLE/receiver.txt` for the same attempt. Verify the tunnel path, UPF peer, and full 30-second receiver average as in chapter 06. **Only run the next command for a verified receiver rate of at least 1.0 Mbit/s.** Enter the rate in Mbit/s without units. Divide Kbit/s by 1,000 first. Leave the prompt blank if the evidence is inconclusive.
+
+```bash
+record_pass || echo "No new pass recorded. Check the trial, evidence, timestamps, and rate."
+```
+
+The `stream-complete` file confirms the client and evidence capture commands succeeded. You still verify the path and read the receiver result. The guard rejects a stale sample, an incomplete client run, an invalid interval, or a second verdict for the same trial.
 
 This interval includes detection, route updates, retries, and the full measurement window. It is an upper bound on time to a verified result. It cannot tell you the exact outage duration. If no attempt passes, record **no passing test**. Keep the readiness observation separate. Close the measurement before scaling.
 
