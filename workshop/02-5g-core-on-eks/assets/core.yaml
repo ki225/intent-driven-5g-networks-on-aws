@@ -1,0 +1,31 @@
+# One UPF per experiment. Use a fresh deployment for the alternate placement.
+global:
+  userPlaneArchitecture: single
+  amf:
+    multus:
+      enabled: false
+  smf:
+    multus:
+      enabled: false
+  upf:
+    multus:
+      enabled: false
+mongodb:
+  # The upstream lab PV targets a local MicroK8s host.
+  extraDeploy: []
+  persistence:
+    enabled: false
+  nodeSelector:
+    lab-site: central
+free5gc-amf:
+  amf:
+    nodeSelector:
+      lab-site: central
+free5gc-smf:
+  smf:
+    nodeSelector:
+      lab-site: central
+free5gc-upf:
+  upf:
+    nodeSelector:
+      lab-site: central

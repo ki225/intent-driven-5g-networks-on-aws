@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: control-center
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: control-center
+  template:
+    metadata:
+      labels:
+        app: control-center
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        lab-site: edge-b
+      containers:
+        - name: receiver
+          image: alonza0314/free-ran-ue:latest
+          command: ["iperf3", "-s", "-p", "5201", "--forceflush"]
+          ports:
+            - {name: control, containerPort: 5201, protocol: TCP}
+            - {name: traffic, containerPort: 5201, protocol: UDP}
+          securityContext:
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
