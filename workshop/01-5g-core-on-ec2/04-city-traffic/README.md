@@ -9,20 +9,20 @@ The camera at intersection A has a UE address. Now send 30 seconds of simulated 
 ```text
 Terminal A                                                     Terminal B
 Camera → UE tunnel → Simulated gNB → UPF → Host bridge → Control center
-         10.60.x.x                         br-free5gc    UDP 5201
+         10.60.x.x                         docker-sbi    UDP 5201
 ```
 
 ## 1. Start the receiver at the control center
 
-In **EC2 terminal B**, find the IPv4 address of the lab's Docker bridge. The receiver will listen only on that address.
+In **EC2 terminal B**, find the IPv4 address of the UPF's `docker-sbi` bridge. The receiver will listen only on that address.
 
 ```bash
-ip -4 addr show dev br-free5gc
-DN_IP=$(ip -o -4 addr show dev br-free5gc | awk 'NR==1 {split($4,a,"/"); print a[1]}')
+ip -4 addr show dev docker-sbi
+DN_IP=$(ip -o -4 addr show dev docker-sbi | awk 'NR==1 {split($4,a,"/"); print a[1]}')
 echo "$DN_IP"
 ```
 
-The default address is usually `10.100.200.1`. If no address appears, check the Compose network from chapter 02. Record the actual address, then start the server.
+The default address is usually `10.0.10.1`. If no address appears, check the Compose network from chapter 02. Record the actual address, then start the server.
 
 ```bash
 iperf3 -s -B "${DN_IP:?Missing bridge address}" -p 5201
@@ -35,16 +35,17 @@ Leave terminal B open when you see `Server listening on 5201`. The iperf3 contro
 In **EC2 terminal A**, enter the interface name and UE address from chapter 03, then the receiver address from step 1. Omit the `/32` or `/24` prefix length.
 
 ```bash
-cd "$HOME/free5gc-compose"
-read -rp 'UE interface (e.g. uesimtun0): ' UE_IF
+cd "$HOME/fru-compose"
+read -rp 'UE interface (e.g. ueTun0): ' UE_IF
 read -rp 'UE IPv4 (10.60.x.x): ' UE_IP
-read -rp 'Receiver IPv4 (e.g. 10.100.200.1): ' DN_IP
-UE_PID=$(docker inspect -f '{{.State.Pid}}' "$(docker compose ps -q ueransim)")
+read -rp 'Receiver IPv4 (e.g. 10.0.10.1): ' DN_IP
+UE_PID=$(docker inspect -f '{{.State.Pid}}' "$(docker compose ps -q ue)")
 sudo nsenter -t "${UE_PID:?UE container missing}" -n ip -4 addr show dev "$UE_IF"
+sudo nsenter -t "$UE_PID" -n ip route replace "$DN_IP/32" dev "$UE_IF" src "$UE_IP"
 sudo nsenter -t "$UE_PID" -n ip route get "$DN_IP" from "$UE_IP" oif "$UE_IF"
 ```
 
-The `nsenter -n` command lets tools on the host use the UERANSIM container's network namespace. Check that the first output shows the UE address you entered and the route's `dev` field names the same `uesimtun` interface. If the route is unreachable or the interface differs, see the troubleshooting table below before continuing.
+The `nsenter -n` command lets tools on the host use the free-ran-ue UE container's network namespace. The host route sends only the receiver address through the tunnel and disappears with the UE container. Check that the first output shows the UE address you entered and the route's `dev` field names the same `ueTun0` interface. If the route is unreachable or the interface differs, see the troubleshooting table below before continuing.
 
 ## 3. Send one uplink stream
 
@@ -107,7 +108,7 @@ A passes exactly at the threshold. B fails because 950 Kbit/s is 0.95 Mbit/s. C 
 | Symptom | What to check |
 | --- | --- |
 | Missing interface, source address, or PID | The UE may have restarted. Check chapter 03 again, then repeat step 2 to get the current PID. |
-| Only `eth0` appears or the route lookup fails | Confirm the PDU session is active and inspect the UERANSIM tunnel and routes. Keep the sender bound to the UE tunnel. |
+| Only `eth0` appears or the route lookup fails | Confirm the PDU session is active and inspect the free-ran-ue tunnel and routes. Keep the sender bound to the UE tunnel. |
 | Connection refused or timed out | Check the listening address and port in B and the forwarding state of the UPF. Confirm that the TCP control connection succeeds. |
 | Sender statistics appear without a receiver summary | Wait for the run to end. Check the time and UDP statistics in B. Verify that the UPF and host firewall allow the lab traffic. |
 

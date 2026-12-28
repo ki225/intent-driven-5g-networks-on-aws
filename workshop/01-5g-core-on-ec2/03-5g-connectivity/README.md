@@ -20,15 +20,15 @@ Leave the session open. In your local browser, visit [http://127.0.0.1:15000](ht
 
 ## 2. Create a subscriber for the camera
 
-Under **Subscribers**, search for `208930000000001`. If the subscriber exists, verify its settings. Otherwise, choose **Create** and use the [UE configuration for this release](https://github.com/free5gc/free5gc-compose/blob/v4.3.0/config/uecfg.yaml) to complete the form.
+Under **Subscribers**, search for `208930000000001`. If the subscriber exists, verify its settings. Otherwise, choose **Create** and use the [UE configuration for this release](https://github.com/free-ran-ue/fru-compose/blob/603040bc8f9fada6c0c2110f788f019e63909bdc/config/uecfg.yaml) to complete the form.
 
 | Field | Lab value |
 | --- | --- |
 | PLMN | MCC `208` and MNC `93` |
 | UE ID / SUPI | `imsi-208930000000001`. If the form supplies a prefix, enter only the remaining characters. |
-| Authentication | Match `key`, `opType`, `op`, and `amf` in the instance's `config/uecfg.yaml`. This example uses OPc. |
-| S-NSSAI | Use SST `1` and add both slice differentiators, `010203` and `112233`. |
-| DNN | Use `internet` for both slices and allow IPv4. |
+| Authentication | Match `encPermanentKey`, `encOpcKey`, and `authenticationManagementField` under `ue.authenticationSubscription` in the instance's `config/uecfg.yaml`. This example uses OPc. |
+| S-NSSAI | Use SST `1` and one slice differentiator, `010203`. |
+| DNN | Use `internet` for this slice and allow IPv4. |
 
 Keep the other lab defaults. Check that the uplink rate limit allows 1.2 Mbit/s, then save the subscriber. Use only test subscriber data and keep authentication fields out of screenshots and reports.
 
@@ -37,37 +37,37 @@ Keep the other lab defaults. Check that the uplink rate limit allows 1.2 Mbit/s,
 In **EC2 terminal A**, run the UE in the background and write its output to a separate log. Start only one copy of this UE in the container.
 
 ```bash
-cd "$HOME/free5gc-compose"
-docker compose exec -d ueransim sh -c 'exec ./nr-ue -c ./config/uecfg.yaml > /tmp/camera.log 2>&1'
-docker compose exec -T ueransim tail -n 35 /tmp/camera.log
+cd "$HOME/fru-compose"
+docker compose up -d ue
+docker compose exec -d ue sh -c 'exec ./free-ran-ue ue -c ./uecfg.yaml -n 1 > /tmp/camera.log 2>&1'
+docker compose exec -T ue tail -n 35 /tmp/camera.log
 ```
 
 Wait a few seconds and rerun the last command. Look for the following events in order.
 
 | Log text or equivalent | What it confirms |
 | --- | --- |
-| `Registration accept` or `Registration is successful` | The core accepted the UE registration. |
-| `PDU Session Establishment Accept` | The network established a data session. |
-| `TUN interface` and an IPv4 address | Applications can send packets through the interface. |
+| `UE Registration finished` | The core accepted the UE registration. |
+| `PDU session establishment complete` | The network established a data session. |
+| `PDU session UE IP` and a matching `ueTun0` in step 4 | Applications can send packets through the interface. |
 
 ## 4. Identify the camera's tunnel
 
 ```bash
-docker compose exec -T ueransim ip -o -4 addr show
+docker compose exec -T ue ip -o -4 addr show
 ```
 
-The default UE requests two sessions. The [SMF address pools](https://github.com/free5gc/free5gc-compose/blob/v4.3.0/config/smfcfg.yaml) assign addresses from `10.60.0.0/16` to the slice with SD `010203`. Choose the interface by address because interface numbering can vary.
+The camera requests one IPv4 session on the `internet` DNN. The [SMF address pools](https://github.com/free-ran-ue/fru-compose/blob/603040bc8f9fada6c0c2110f788f019e63909bdc/config/smfcfg.yaml) assign addresses from `10.60.0.0/16` to the slice with SD `010203`. Choose the interface by address because interface numbering can vary.
 
 ```text
 Sample output (the core assigns the actual addresses)
-2: eth0       inet 10.100.200.9/24
-3: uesimtun0  inet 10.60.0.1/32
-4: uesimtun1  inet 10.61.0.1/32
+2: eth0       inet 10.0.2.2/24
+3: ueTun0  inet 10.60.0.1/32
 ```
 
-In this example, record `uesimtun0` and `10.60.0.1`. If you see only `eth0`, check the UE log. For a registration rejection, verify the subscriber and authentication settings. If registration succeeded but no `10.60.x.x` address appears, check the DNN, slice settings, and SMF logs.
+In this example, record `ueTun0` and `10.60.0.1`. If you see only `eth0`, check the UE log. For a registration rejection, verify the subscriber and authentication settings. If registration succeeded but no `10.60.x.x` address appears, check the DNN, slice settings, and SMF logs.
 
-After correcting the settings, you can restart `ueransim` on the dedicated lab host. Confirm that the gNB reconnects before repeating step 3.
+After correcting the settings, you can run `docker compose restart ue` on the dedicated lab host. Confirm that the gNB is still connected before repeating step 3.
 
 ## Check your understanding
 
@@ -76,7 +76,7 @@ Why would a successful test over `eth0` leave you unsure whether the camera's 5G
 <details>
 <summary>Show answer</summary>
 
-The `eth0` interface connects directly to the container network. Its traffic can bypass the UE tunnel and UPF. Bind the sender to the [UERANSIM TUN interface](https://github.com/aligungr/UERANSIM/wiki/Usage) to test the selected session.
+The `eth0` interface connects directly to the container network. Its traffic can bypass the UE tunnel and UPF. Bind the sender to the [free-ran-ue TUN interface](https://github.com/free-ran-ue/free-ran-ue) to test the selected session.
 
 </details>
 

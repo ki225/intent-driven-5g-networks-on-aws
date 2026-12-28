@@ -6,6 +6,6 @@ Start with a service requirement, follow the packets through a 5G network, and d
 
 **75 minutes** · Basic Linux and Docker experience · One prepared EC2 instance
 
-A traffic camera needs to deliver at least 1.0 Mbit/s to the city's control center. Build a single-host network with free5GC and UERANSIM, measure uplink traffic with iperf3, and decide what else you would need to test before adding more cameras.
+A traffic camera needs to deliver at least 1.0 Mbit/s to the city's control center. Build a single-host network with free5GC and free-ran-ue, measure uplink traffic with iperf3, and decide what else you would need to test before adding more cameras.
 
 [Start with the service target →](01-5g-core-on-ec2/00-introduction/README.md) · [Check prerequisites](01-5g-core-on-ec2/01-environment-setup/README.md) · [Clean up](01-5g-core-on-ec2/06-cleanup/README.md)

@@ -11,17 +11,17 @@ In this module, you'll inspect where the network runs, calculate the load from 2
 In **terminal A**, check the host and the running services.
 
 ```bash
-cd "$HOME/free5gc-compose"
+cd "$HOME/fru-compose"
 hostname
 docker compose ps
 docker compose stats --no-stream
 ```
 
-Find `ueransim`, `free5gc-amf`, `free5gc-smf`, and `free5gc-upf`. The [Compose statistics](https://docs.docker.com/reference/cli/docker/compose/stats/) report CPU and memory usage by container. The iperf3 receiver ran directly on the EC2 host, so it has no container row.
+Find `gnb`, `ue`, `amf`, `smf`, and `upf`. The [Compose statistics](https://docs.docker.com/reference/cli/docker/compose/stats/) report CPU and memory usage by container. The iperf3 receiver ran directly on the EC2 host, so it has no container row.
 
 ```text
 One EC2 instance
-├── UERANSIM container       Camera UE and gNB
+├── free-ran-ue containers   Camera UE and gNB
 ├── free5GC containers       AMF, SMF, UPF, and other core functions
 └── Host process             Control center receiver during the test
 ```

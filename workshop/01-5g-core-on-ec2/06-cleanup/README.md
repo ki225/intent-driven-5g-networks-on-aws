@@ -18,7 +18,7 @@ Save your evidence, stop the lab, and check which AWS resources remain. If you l
 If you skipped deployment, continue to step 3. Otherwise, in **terminal A**, check the Compose project before removing anything.
 
 ```bash
-cd "$HOME/free5gc-compose"
+cd "$HOME/fru-compose"
 pwd
 docker compose ps -a
 docker compose config --volumes

@@ -15,9 +15,9 @@ If you're attending a workshop, ask the organizer for the AWS Region, instance I
 | Containers | Docker Engine and Compose v2 or a compatible version, with Docker access for your lab account |
 | Tools | Git, iproute2, nsenter, curl, and an iperf3 version that supports `--bind-dev` |
 | Connectivity | Access through AWS Systems Manager Session Manager and outbound access to GitHub and Docker Hub |
-| Address space | Reserve `10.100.200.0/24`, `10.60.0.0/16`, and `10.61.0.0/16` for the lab. Check for conflicts with existing routes and Docker networks. |
+| Address space | Reserve `10.0.1.0/24`, `10.0.2.0/24`, `10.0.10.0/24`, `10.60.0.0/16`, and `10.61.0.0/16` for the lab. Check for conflicts with existing routes and Docker networks. |
 
-Review the [free5GC Compose v4.3.0 prerequisites](https://github.com/free5gc/free5gc-compose/tree/v4.3.0#prerequisites) and [gtp5g installation instructions](https://github.com/free5gc/gtp5g). A standard Linux image may need matching kernel headers and modules. Use a host dedicated to this lab to avoid conflicts with other 5G deployments.
+Review the [free-ran-ue Compose guide](https://github.com/free-ran-ue/fru-compose/tree/603040bc8f9fada6c0c2110f788f019e63909bdc) and [gtp5g installation instructions](https://github.com/free5gc/gtp5g). A standard Linux image may need matching kernel headers and modules. Use a host dedicated to this lab to avoid conflicts with other 5G deployments.
 
 ## 2. Open two terminals
 
@@ -63,7 +63,7 @@ The host can download images and run Docker. Why check `/dev/net/tun` separately
 <details>
 <summary>Show answer</summary>
 
-UERANSIM creates a TUN interface for each data session. Without the TUN device, the container can start but the application has no UE tunnel to use.
+free-ran-ue creates a TUN interface for each data session. Without the TUN device, the container can start but the application has no UE tunnel to use.
 
 </details>
 

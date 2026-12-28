@@ -32,7 +32,7 @@ flowchart LR
     S -.->|N4 forwarding rules| U
 ```
 
-Solid arrows trace the camera's traffic. Dashed arrows show the signaling that sets up the connection. UERANSIM simulates the camera's user equipment (UE) and the base station (gNB). The core runs free5GC. An iperf3 server on the host represents the control center.
+Solid arrows trace the camera's traffic. Dashed arrows show the signaling that sets up the connection. free-ran-ue simulates the camera's user equipment (UE) and the base station (gNB). The core runs free5GC. An iperf3 server on the host represents the control center.
 
 | Question | Evidence to collect |
 | --- | --- |

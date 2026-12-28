@@ -4,6 +4,6 @@ Build a small 5G network on Amazon EC2 and test whether a traffic camera can del
 
 **[Start Workshop 1 · Deploy a 5G core on Amazon EC2](workshop/01-5g-core-on-ec2/README.md)**
 
-Use free5GC, UERANSIM, and iperf3 on a prepared EC2 instance, or work through the sample results without an AWS account. You'll leave with a single-host baseline and a plan for testing what changes when you distribute the network across hosts.
+Use free5GC, free-ran-ue, and iperf3 on a prepared EC2 instance, or work through the sample results without an AWS account. You'll leave with a single-host baseline and a plan for testing what changes when you distribute the network across hosts.
 
 [Workshop guide](workshop/README.md) · [Traffic lab](workshop/01-5g-core-on-ec2/04-city-traffic/README.md) · [Cleanup](workshop/01-5g-core-on-ec2/06-cleanup/README.md)
