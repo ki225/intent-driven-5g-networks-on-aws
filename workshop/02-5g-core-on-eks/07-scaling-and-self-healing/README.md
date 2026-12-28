@@ -26,49 +26,77 @@ Return to terminal A and wait until the test ends. Confirm the current context, 
 ```bash
 kubectl config current-context
 echo "$NS"
-old=$(kubectl -n "$NS" get pod -l app=control-center -o jsonpath='{.items[0].metadata.name}')
-kubectl -n "$NS" get pod "$old" -o custom-columns='NAME:.metadata.name,UID:.metadata.uid,IP:.status.podIP'
+kubectl -n "$NS" get pods -l app=control-center -o wide
 ```
 
-Run the following block once. It starts the clock just before requesting deletion. It waits for a new Ready Pod, removes the old mapping using the saved `RX`, then runs the same 30-second camera test against the replacement. Keep the UE and UPF running. A failure here warrants investigation before any scaling exercise.
+Each trial selects the current receiver and verifies there is exactly one running, ready container. It restores the mapping before starting the clock. After replacement it records the new UID, updates the route and NAT rule, and starts the camera test. Keep the UE and UPF running.
 
 ```bash
+current_receiver() {
+  local row
+  row=$(kubectl -n "$NS" get pods -l app=control-center --no-headers \
+    -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,IP:.status.podIP,READY:.status.containerStatuses[0].ready,DELETING:.metadata.deletionTimestamp') || return 1
+  [[ -n "$row" && "$row" != *$'\n'* ]] || return 1
+  read -r name uid ip ready deleting <<< "$row"
+  [[ "$ready" == true && "$deleting" == '<none>' && "$ip" != '<none>' ]]
+}
+
 check_recovery() {
+  unset SAMPLE RECOVERY
+  local name uid ip ready deleting old_uid started observed
   RECOVERY=$(mktemp -d "${RUN:?}/replacement.XXXXXX") || return 1
-  local uid new_uid
-  uid=$(kubectl -n "$NS" get pod "${old:?}" -o jsonpath='{.metadata.uid}') || return 1
-  echo "$uid $RX" > "$RECOVERY/old.txt"
+  current_receiver || return 1
+  old_uid=$uid
+  unbind_receiver || return 1
+  RX=$ip
+  bind_receiver || return 1
+  echo "$uid $RX" > "$RECOVERY/old.txt" || return 1
   started=$(date +%s)
-  echo "$started" > "$RECOVERY/start.txt"
-  kubectl -n "$NS" delete pod "$old" --wait=false || return 1
-  kubectl -n "$NS" wait --for=delete "pod/$old" --timeout=3m || return 1
+  echo "$started" > "$RECOVERY/start.txt" || return 1
+  kubectl -n "$NS" delete pod "${name:?}" --wait=false || return 1
+  kubectl -n "$NS" wait --for=delete "pod/$name" --timeout=3m || return 1
   kubectl -n "$NS" rollout status deploy/control-center --timeout=3m || return 1
   kubectl -n "$NS" wait --for=condition=Ready pod -l app=control-center --timeout=3m || return 1
-  ready=$(date +%s)
-  new_uid=$(kubectl -n "$NS" get pod -l app=control-center -o jsonpath='{.items[0].metadata.uid}') || return 1
-  [[ -n "$new_uid" && "$new_uid" != "$uid" ]] || return 1
+  observed=$(date +%s)
+  current_receiver && [[ "$uid" != "$old_uid" ]] || return 1
+  echo "$uid $ip" > "$RECOVERY/new.txt" || return 1
+  echo "Observed Ready after $((observed - started)) s" | tee "$RECOVERY/ready.txt"
   unbind_receiver || return 1
-  RX=$(receiver_ip) || return 1
-  [[ -n "$RX" ]] || return 1
-  echo "$new_uid $RX" > "$RECOVERY/new.txt"
-  echo "Observed Ready after $((ready - started)) s" | tee "$RECOVERY/ready.txt"
+  RX=$ip
   bind_receiver || return 1
-  measure_camera recovery
+  measure_camera recovery "$RECOVERY"
 }
 check_recovery
 ```
 
-Compare `old.txt` and `new.txt` in `$RECOVERY`. The UID must change even if the IP stays the same. If the test fails after the new mapping is verified, rerun only `measure_camera recovery`. Keep the original start time. Each attempt has a separate directory. If setup failed, correct it before starting a new trial.
+Compare `old.txt` and `new.txt` in `$RECOVERY`. The UID must change even if the IP stays the same.
+
+| Where the trial stopped | How to retry |
+| --- | --- |
+| Deletion, readiness, or mapping failed | Stop this trial. Wait for one Ready receiver with no terminating Pod. Check the UE and UPF as in [chapter 06](../06-city-traffic/README.md). Run `check_recovery` again to look up the current Pod, clear any saved mapping, and bind its IP before timing a **new** deletion. |
+| Only the stream failed or missed its target | If the new UID and mapping are still valid, run `measure_camera recovery "$RECOVERY"`. This creates a fresh sample under the same trial and preserves its start time. |
+| UE or UPF changed | Follow the corresponding recovery procedure in chapter 06. Verify a fresh baseline before starting another trial. |
 
 ## 3. Record the first passing test
 
 Check the new peer, tunnel path, and full 30-second receiver average as in chapter 06. **Only after a verified result of at least 1.0 Mbit/s**, record the completion time for that attempt.
 
 ```bash
-finished=$(cat "$SAMPLE/end.txt")
-echo "First passing test completed after $((finished - started)) s" | tee "$RECOVERY/pass.txt"
-echo "$SAMPLE" > "$RECOVERY/passing-sample.txt"
+record_pass() {
+  local started finished
+  [[ -n "${RECOVERY:-}" && "${SAMPLE:-}" == "$RECOVERY"/recovery.* ]] || return 1
+  [[ -f "$SAMPLE/stream-complete" && -s "$RECOVERY/new.txt" && ! -e "$RECOVERY/pass.txt" ]] || return 1
+  started=$(cat "$RECOVERY/start.txt") || return 1
+  finished=$(cat "$SAMPLE/end.txt") || return 1
+  [[ "$started" =~ ^[0-9]+$ && "$finished" =~ ^[0-9]+$ ]] || return 1
+  (( finished >= started )) || return 1
+  echo "$SAMPLE" > "$RECOVERY/passing-sample.txt" || return 1
+  echo "First passing test completed after $((finished - started)) s" | tee "$RECOVERY/pass.txt"
+}
+record_pass || echo "No new pass recorded. Check the trial, stream, and timestamps."
 ```
+
+The `stream-complete` file confirms the client and log capture completed. You still decide whether the receiver passed. The guard rejects a stale sample, an incomplete client run, an invalid interval, or a second verdict for the same trial.
 
 This interval includes detection, route updates, retries, and the full measurement window. It is an upper bound on time to a verified result. It cannot tell you the exact outage duration. If no attempt passes, record **no passing test**. Keep the readiness observation separate. Close the measurement before scaling.
 
