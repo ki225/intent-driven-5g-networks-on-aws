@@ -1,0 +1,53 @@
+[Workshop 3 home](../README.md) · 06 · 20 min
+
+# Generate and validate an action plan
+
+Convert the gap into a bounded action the operator can inspect. The lab permits one temporary change to the simulated camera's sending profile. The existing 5G core, subscriber, session, and receiver stay in place.
+
+## 1. Generate the plan
+
+```bash
+lab plan
+cat proposal.json
+cat plan.json
+```
+
+In live mode a second Converse call receives the calculated gaps, satisfaction flag, and rate limits. It receives no Pod addresses or credentials. The model proposes an action and echoes the proposed load. Offline mode uses the local policy to produce the candidate.
+
+Inspect `proposal.json` first. For the accident replay, expect the following proposal.
+
+```json
+{"action": "TEST", "proposed_kbps": 6000}
+```
+
+The local planner independently calculates the only permitted action. A mismatch, unexpected field, or modified rate stops planning. Keep the rejected proposal for diagnosis and start a fresh case. Never change an escalation into an approval by editing a file.
+
+In `plan.json` find `case_id`, `mode`, `action`, `reason`, `proposed_kbps`, `cap_kbps`, and `duration_s`. Review the embedded baseline and intent. The local planner evaluates the following rules in order.
+
+| Condition | Action | Operator response |
+| --- | --- | --- |
+| Both objectives already pass | `KEEP` | Reuse the baseline and continue to chapter 08 |
+| Proposed load exceeds 6,000 Kbit/s | `ESCALATE` | Record the limit and continue to chapter 08 |
+| RTT exceeds policy or the same load already fell short | `ESCALATE` | Investigate the path before another test |
+| A higher, permitted load can test the unmet rate | `TEST` | Review the proposal in chapter 07 |
+
+Only `TEST` has a nonzero duration. A requested rate in an escalated plan describes a proposal that the executor will refuse.
+
+## 2. Review the accident plan
+
+For the replay, compare the 5,000 Kbit/s requirement with the 6,000 Kbit/s proposal. The extra 1,000 Kbit/s provides room to observe a shortfall. The test offers approximately **22.5 MB** of UDP payload over 30 seconds, before protocol overhead.
+
+Before you proceed, check the following.
+
+- The request and case refer to the same synthetic incident.
+- The destination is the Workshop 2 control center, reached through `ueTun0`.
+- The model supplied no command, device name, cluster, or address.
+- The test is acceptable on the dedicated lab. It does not reserve a guaranteed bit rate or assign a 5QI.
+
+## 3. Check plan integrity
+
+The CLI rebuilds the plan from the validated intent, observation, and catalog before execution. An edited `plan.json` fails the comparison. This is a teaching safeguard for a trusted lab operator. Keep the programs, policy, and working directory private. A production approval system would need independent identities and protected decision records.
+
+**Checkpoint** — State the proposed action, maximum rate, duration, and the exact reason you would approve or reject it. If the action is `KEEP` or `ESCALATE`, [go to verification](../08-intent-verification/README.md).
+
+[← Previous](../05-network-state-analysis/README.md) · [Next · Execute network actions →](../07-intent-execution/README.md)

@@ -17,3 +17,11 @@ A traffic camera needs to deliver at least 1.0 Mbit/s to the city's control cent
 Place the 5G core, free-ran-ue base station and camera, and receiver across three workers. Repeat the camera test, observe Pod replacement, and compare the results with a single EC2 instance. Bring your Workshop 1 measurements or use the example worksheet.
 
 [Explore the architecture →](02-5g-core-on-eks/00-introduction/README.md) · [Check prerequisites](02-5g-core-on-eks/01-eks-cluster/README.md) · [Clean up](02-5g-core-on-eks/09-cleanup/README.md)
+
+## [Workshop 3 · Build an intent-driven 5G network with Amazon Bedrock](03-intent-driven-5g-with-bedrock/README.md)
+
+**180 minutes** · Bash and Python 3.10+ · Offline replay or a running Workshop 2 environment
+
+Can an ambulance send video at 5 Mbit/s? Translate the request with Amazon Bedrock, compare receiver measurements with local policy, and decide whether to approve a single traffic test. Inspect CloudWatch metrics and store the outcome in DynamoDB on the AWS path. Compare three city scenarios in offline replay.
+
+[Follow the request →](03-intent-driven-5g-with-bedrock/00-introduction/README.md) · [Choose a path](03-intent-driven-5g-with-bedrock/01-environment-setup/README.md) · [Clean up](03-intent-driven-5g-with-bedrock/10-cleanup/README.md)

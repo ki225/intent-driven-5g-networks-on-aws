@@ -1,0 +1,57 @@
+[Workshop 3 home](../README.md) · 04 · 20 min
+
+# Translate natural language into network intents
+
+Extract the dispatcher's requirement into a small JSON object. You will check the translation before using it in a plan. Keep credentials, subscriber keys, IMSIs, and real incident details out of the request.
+
+## 1. Inspect the model boundary
+
+Open [lab.py](../assets/lab.py) and find `converse` and `validate`. In live mode the program sends the synthetic request and a fixed extraction prompt to the [Bedrock Converse API](https://docs.aws.amazon.com/cli/latest/reference/bedrock-runtime/converse.html). It asks for one JSON object. The application supplies the permitted vocabulary. No tools, cluster data, or AWS credentials appear in the model messages.
+
+The replay path reads a prepared candidate for the original request. It exercises the same validator. It cannot demonstrate how a model handles paraphrases.
+
+## 2. Translate and review
+
+```bash
+lab translate
+cat translation.json
+cat intent.json
+```
+
+Compare the original request with the candidate. A validated accident intent should contain the following fields.
+
+```json
+{
+  "scenario": "accident",
+  "location": "downtown",
+  "service": "emergency_video",
+  "min_uplink_mbps": 5,
+  "max_mean_rtt_ms": 30,
+  "rtt_source": "local policy"
+}
+```
+
+Confirm that the model returned the explicit throughput target. The application adds the final two fields. This small catalog tests translation against known answers. It does not authorize arbitrary natural-language changes. Reject a translation that changes the meaning, even when its fields pass validation.
+
+## 3. Test a bad candidate locally
+
+Run this example in either path. It calls the validator directly without making an inference request or writing to the case.
+
+```bash
+PYTHONPATH="$WS3/assets" python3 -B - <<'PY'
+from lab import SCENARIOS, validate
+profile = SCENARIOS["accident"]
+try:
+    validate({**profile["intent"], "command": "change the cluster"}, profile)
+except ValueError as error:
+    print("Rejected as expected:", error)
+else:
+    raise SystemExit("Unexpected acceptance")
+PY
+```
+
+If the live call returns `AccessDenied`, confirm the Region, model ID, and `bedrock:InvokeModel` permission. If output is truncated, contains Markdown fences, or differs from the expected fields, stop. Inspect the request and model compatibility. Keep the failed attempt and start a fresh case at chapter 01. Never paste generated text into a shell.
+
+**Checkpoint** — Show which field came from the user, which field came from policy, and why the extra command was rejected.
+
+[← Previous](../03-define-network-intents/README.md) · [Next · Analyze the current network state →](../05-network-state-analysis/README.md)

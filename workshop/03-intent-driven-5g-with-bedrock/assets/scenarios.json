@@ -1,0 +1,35 @@
+{
+  "accident": {
+    "request": "A traffic accident downtown needs emergency video from one ambulance. Check whether the uplink can deliver at least 5 Mbps.",
+    "intent": {
+      "scenario": "accident",
+      "location": "downtown",
+      "service": "emergency_video",
+      "min_uplink_mbps": 5
+    },
+    "max_mean_rtt_ms": 30,
+    "offered_kbps": 6000
+  },
+  "festival": {
+    "request": "For the stadium festival, check that the crowd camera can send at least 1 Mbps upstream.",
+    "intent": {
+      "scenario": "festival",
+      "location": "stadium",
+      "service": "crowd_video",
+      "min_uplink_mbps": 1
+    },
+    "max_mean_rtt_ms": 60,
+    "offered_kbps": 1200
+  },
+  "rescue": {
+    "request": "During a riverside rescue, the drone video feed needs at least 8 Mbps of uplink throughput.",
+    "intent": {
+      "scenario": "rescue",
+      "location": "riverside",
+      "service": "drone_video",
+      "min_uplink_mbps": 8
+    },
+    "max_mean_rtt_ms": 20,
+    "offered_kbps": 9600
+  }
+}
