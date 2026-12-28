@@ -121,7 +121,7 @@ A passes exactly at the threshold. B fails because 950 Kbit/s is 0.95 Mbit/s. C 
 | Symptom | What to check |
 | --- | --- |
 | The UPF restarted or changed address | Stop the test and save the logs. On this dedicated lab, run `docker compose stop ue gnb`. Verify the UPF still has the N3 address `10.0.1.5` expected by the SMF and gNB. Once it is ready, run `docker compose restart smf` and verify PFCP association in the SMF logs. Reconnect the gNB in [chapter 02](../02-deploy-5g-core/README.md), start one UE and confirm a fresh PDU session in [chapter 03](../03-5g-connectivity/README.md), then refresh the PID, addresses, and route before retesting. |
-| Missing interface, source address, or PID | The UE may have restarted. Check chapter 03 again, then repeat step 2 to get the current PID. |
+| Missing interface, source address, or PID | After a UE container restart, repeat [chapter 03, steps 3–4](../03-5g-connectivity/README.md). Check `docker compose top ue` first. Start the simulator only if absent. Verify registration and the PDU session, then repeat step 2 here with the current PID, UE address, and tunnel to restore the host route before sending again. |
 | Only `eth0` appears or the route lookup fails | Confirm the PDU session is active and inspect the free-ran-ue tunnel and routes. Keep the sender bound to the UE tunnel. |
 | Connection refused or timed out | Check the listening address and port in B and the forwarding state of the UPF. Confirm that the TCP control connection succeeds. |
 | Sender statistics appear without a receiver summary | Wait for the run to end. Check the time and UDP statistics in B. Verify that the UPF and host firewall allow the lab traffic. |

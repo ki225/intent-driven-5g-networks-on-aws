@@ -9,9 +9,27 @@ Save your evidence, stop the lab, and check which AWS resources remain. If you l
 
 ## 1. Save the results and stop traffic
 
-1. Save your [chapter 04 results](../04-city-traffic/README.md) and [chapter 05 observations](../05-deployment-limitations/README.md) outside the instance. Include the UE interface, test time, sender and receiver rates, packet loss, and verdict. Exclude subscriber credentials.
-2. If a traffic test or statistics display is still running, press `Ctrl+C` in that terminal. Stop the iperf3 receiver in **terminal B** if it is still listening.
-3. If you opened a Session Manager port forwarding session in chapter 03, press `Ctrl+C` in the **local terminal** running that session. Keep **EC2 terminal A** open for the next step.
+Stop any running test or statistics display with **Ctrl+C**. Stop the iperf3 server in **EC2 terminal B** so the receiver log is complete. Close the local Session Manager port forwarding session if it is still running. Keep **EC2 terminal A** open.
+
+Before removing containers or terminating the instance, collect the evidence for **each** attempt. The shell variables point only to the latest attempt in that terminal.
+
+| Evidence | Where to find it |
+| --- | --- |
+| Sender and server output, start and end times, image IDs, UPF route, and both NAT snapshots | Each `$HOME/camera-run.*` directory from [chapter 04](../04-city-traffic/README.md) |
+| Original receiver logs | `$HOME/camera-server.*` on the EC2 host |
+| Context and verdict | UE tunnel and IP, test time, rates, loss, pass or fail reason, and [chapter 05 observations](../05-deployment-limitations/README.md) |
+| Optional UE diagnostic log | The `/tmp/camera.*` path printed **inside** the UE container in [chapter 03](../03-5g-connectivity/README.md) |
+
+If you need the UE log, copy it out **before** `docker compose down`. In terminal A, check that `UE_LOG` names the intended attempt in the current container. For an earlier attempt, use its recorded path. A recreated container may no longer have those files.
+
+```bash
+cd "$HOME/fru-compose"
+echo "${UE_LOG:?Use the log path from chapter 03}"
+LOG_DIR=$(mktemp -d "$HOME/camera-ue.XXXXXX")
+docker compose cp "ue:$UE_LOG" "${LOG_DIR:?}/ue.log"
+```
+
+Review the files privately and remove subscriber credentials and sensitive identifiers from any copies you retain. Transfer the selected results to approved storage **outside the instance** and verify you can open them there. A directory under `$HOME` on EC2 will not protect the results when the instance is terminated.
 
 ## 2. Remove the lab containers
 
