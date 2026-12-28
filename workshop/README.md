@@ -9,3 +9,11 @@ Start with a service requirement, follow the packets through a 5G network, and d
 A traffic camera needs to deliver at least 1.0 Mbit/s to the city's control center. Build a single-host network with free5GC and free-ran-ue, measure uplink traffic with iperf3, and decide what else you would need to test before adding more cameras.
 
 [Start with the service target →](01-5g-core-on-ec2/00-introduction/README.md) · [Check prerequisites](01-5g-core-on-ec2/01-environment-setup/README.md) · [Clean up](01-5g-core-on-ec2/06-cleanup/README.md)
+
+## [Workshop 2 · Deploy a 5G core on Amazon EKS](02-5g-core-on-eks/README.md)
+
+**150 minutes** · Familiarity with Kubernetes, Helm, and Terraform · Prepared AWS networking, IAM roles, and worker image
+
+Place the 5G core, free-ran-ue base station and camera, and receiver across three workers. Repeat the camera test, observe Pod replacement, and compare the results with a single EC2 instance. Bring your Workshop 1 measurements or use the example worksheet.
+
+[Explore the architecture →](02-5g-core-on-eks/00-introduction/README.md) · [Check prerequisites](02-5g-core-on-eks/01-eks-cluster/README.md) · [Clean up](02-5g-core-on-eks/09-cleanup/README.md)

@@ -1,0 +1,17 @@
+global:
+  free5gcReleaseName: free5gc-helm
+  gnb:
+    multus:
+      enabled: false
+gnb:
+  enabled: true
+  nodeSelector:
+    lab-site: edge-a
+  upf:
+    n3if:
+      # The free-ran-ue wrapper prefixes this with the core release name.
+      serviceName: free5gc-upf-upf-service
+ue:
+  enabled: true
+  nodeSelector:
+    lab-site: edge-a
