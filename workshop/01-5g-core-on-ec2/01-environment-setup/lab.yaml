@@ -1,0 +1,127 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Single-host 5G lab with Session Manager access and no inbound ports
+Parameters:
+  UbuntuImage:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/20261229/amd64/hvm/ebs-gp3/ami-id
+Resources:
+  Network:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 172.28.0.0/24
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+  Gateway:
+    Type: AWS::EC2::InternetGateway
+  Attachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Network
+      InternetGatewayId: !Ref Gateway
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Network
+      CidrBlock: 172.28.0.0/25
+  Routes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Network
+  InternetRoute:
+    Type: AWS::EC2::Route
+    DependsOn: Attachment
+    Properties:
+      RouteTableId: !Ref Routes
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref Gateway
+  Association:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref Subnet
+      RouteTableId: !Ref Routes
+  HostGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Outbound access for SSM and software downloads
+      VpcId: !Ref Network
+      SecurityGroupEgress:
+        - IpProtocol: '-1'
+          CidrIp: 0.0.0.0/0
+  HostRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+  HostProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref HostRole]
+  Host:
+    Type: AWS::EC2::Instance
+    DependsOn: [InternetRoute, Association]
+    Properties:
+      ImageId: !Ref UbuntuImage
+      InstanceType: t3.large
+      IamInstanceProfile: !Ref HostProfile
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          AssociatePublicIpAddress: true
+          SubnetId: !Ref Subnet
+          GroupSet: [!Ref HostGroup]
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeSize: 24
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: !Ref AWS::StackName
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get -o Acquire::Retries=3 update
+          apt-get -o Acquire::Retries=3 install -y docker.io docker-compose-v2 git curl iperf3 \
+            build-essential "linux-headers-$(uname -r)" \
+            cmake autoconf libtool pkg-config libmnl-dev libyaml-dev
+          systemctl enable --now docker
+          usermod -aG docker ubuntu
+          git init /opt/gtp5g
+          cd /opt/gtp5g
+          # free5gc/gtp5g#187 supports the UDP tunnel socket API on 7.0.0-1021-aws.
+          revision=a4c2bc4a9910e6e8db6d157fa9f3ea8f847df605
+          git fetch --depth 1 https://github.com/free5gc/gtp5g.git "$revision"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$revision"
+          make -j2
+          make install
+          modprobe gtp5g
+          modprobe sctp
+          modprobe tun
+          test -c /dev/net/tun
+          sysctl -w net.ipv4.ip_forward=1
+          docker info > /dev/null
+          docker compose version
+          touch /var/local/5g-ready
+Outputs:
+  InstanceId:
+    Value: !Ref Host
+  VpcId:
+    Value: !Ref Network
+  RoleName:
+    Value: !Ref HostRole
+  ProfileName:
+    Value: !Ref HostProfile

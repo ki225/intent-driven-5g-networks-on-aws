@@ -34,39 +34,43 @@ Leave terminal B open when you see `Server listening on 5201`. The iperf3 contro
 
 ## 2. Bind the sender to the camera's tunnel
 
-In **EC2 terminal A**, enter the interface name and UE address from chapter 03, then the receiver address from step 1. Omit the `/32` or `/24` prefix length.
+In **EC2 terminal A**, paste the whole block including the braces. At the prompts, enter the interface name and UE address from chapter 03, then the receiver address from step 1. Omit the `/32` or `/24` prefix length.
 
 ```bash
-cd "$HOME/fru-compose"
-read -rp 'UE interface (e.g. ueTun0): ' UE_IF
-read -rp 'UE IPv4 (10.60.x.x): ' UE_IP
-read -rp 'Receiver IPv4 (e.g. 10.0.10.1): ' DN_IP
-UE_PID=$(docker inspect -f '{{.State.Pid}}' "$(docker compose ps -q ue)")
-sudo nsenter -t "${UE_PID:?UE container missing}" -n ip -4 addr show dev "$UE_IF"
-sudo nsenter -t "$UE_PID" -n ip route replace "$DN_IP/32" dev "$UE_IF" src "$UE_IP"
-sudo nsenter -t "$UE_PID" -n ip route get "$DN_IP" from "$UE_IP" oif "$UE_IF"
+{
+  cd "$HOME/fru-compose"
+  read -rp 'UE interface (e.g. ueTun0): ' UE_IF
+  read -rp 'UE IPv4 (10.60.x.x): ' UE_IP
+  read -rp 'Receiver IPv4 (e.g. 10.0.10.1): ' DN_IP
+  UE_PID=$(docker inspect -f '{{.State.Pid}}' "$(docker compose ps -q ue)")
+  sudo nsenter -t "${UE_PID:?UE container missing}" -n ip -4 addr show dev "$UE_IF"
+  sudo nsenter -t "$UE_PID" -n ip route replace "$DN_IP/32" dev "$UE_IF" src "$UE_IP"
+  sudo nsenter -t "$UE_PID" -n ip route get "$DN_IP" from "$UE_IP" oif "$UE_IF"
+}
 ```
 
-The `nsenter -n` command lets tools on the host use the free-ran-ue UE container's network namespace. The host route sends only the receiver address through the tunnel and disappears with the UE container. Check that the first output shows the UE address you entered and the route's `dev` field names the same `ueTun0` interface. If the route is unreachable or the interface differs, see the troubleshooting table below before continuing.
+The `nsenter -n` command lets tools on the host use the free-ran-ue UE container's network namespace. The host route sends only the receiver address through the tunnel and disappears with the UE container. Check that the first output shows the UE address you entered and the route's `dev` field matches `$UE_IF`. If the route is unreachable or the interface differs, see the troubleshooting table below before continuing.
 
 ## 3. Send one uplink stream
 
-Run the following commands once in **terminal A**. Switch to **terminal B** to watch the amount of data arriving each second. Repeat the entire block for each attempt. Each run gets a private directory on the host. The iperf3 client requests a copy of the server output so the two reports stay together.
+Paste the entire block including the braces once in **terminal A**. Switch to **terminal B** to watch the amount of data arriving each second. Repeat the entire block for each attempt. Each run gets a private directory on the host. The iperf3 client requests a copy of the server output so the two reports stay together.
 
 The [Compose startup script](https://github.com/free-ran-ue/fru-compose/blob/603040bc8f9fada6c0c2110f788f019e63909bdc/script/upf-iptables.sh) already translates traffic leaving the UPF. Read the `src` address and device from its route to the bridge. Inspect the existing rules in order. Leave those rules in place.
 
 ```bash
-RUN=$(mktemp -d "$HOME/camera-run.XXXXXX")
-echo "Evidence: ${RUN:?}"
-date -u | tee "$RUN/start.txt"
-docker compose images > "$RUN/images.txt"
-docker compose exec -T upf ip -4 route get "$DN_IP" | tee "$RUN/upf-route.txt"
-docker compose exec -T upf iptables -t nat -nvxL POSTROUTING --line-numbers | tee "$RUN/nat-before.txt"
-sudo nsenter -t "$UE_PID" -n iperf3 -c "$DN_IP" -p 5201 \
-  -B "$UE_IP" --bind-dev "$UE_IF" \
-  -u -b 1200K -l 1200 -t 30 -i 1 --get-server-output 2>&1 | tee "$RUN/camera.txt"
-date -u | tee "$RUN/end.txt"
-docker compose exec -T upf iptables -t nat -nvxL POSTROUTING --line-numbers | tee "$RUN/nat-after.txt"
+{
+  RUN=$(mktemp -d "$HOME/camera-run.XXXXXX")
+  echo "Evidence: ${RUN:?}"
+  date -u | tee "$RUN/start.txt"
+  docker compose images > "$RUN/images.txt"
+  docker compose exec -T upf ip -4 route get "$DN_IP" | tee "$RUN/upf-route.txt"
+  docker compose exec -T upf iptables -t nat -nvxL POSTROUTING --line-numbers | tee "$RUN/nat-before.txt"
+  sudo nsenter -t "$UE_PID" -n iperf3 -c "$DN_IP" -p 5201 \
+    -B "$UE_IP" --bind-dev "$UE_IF" \
+    -u -b 1200K -l 1200 -t 30 -i 1 --get-server-output 2>&1 | tee "$RUN/camera.txt"
+  date -u | tee "$RUN/end.txt"
+  docker compose exec -T upf iptables -t nat -nvxL POSTROUTING --line-numbers | tee "$RUN/nat-after.txt"
+}
 ```
 
 | Option | Purpose |
@@ -95,9 +99,9 @@ Interval          Bitrate         Jitter      Lost/Total Datagrams
 
 Record your run below. If iperf3 reports Kbit/s, use 1,000 Kbit/s = 1 Mbit/s.
 
-| Time (UTC) | UE address / interface | Sender rate | Receiver rate | Loss | Verdict and reason |
-| --- | --- | ---: | ---: | ---: | --- |
-| Your run | | | | | |
+| Time (UTC) | UE address / interface | Sender rate | Receiver rate | Loss | Verdict and reason | Next step |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| Your run | | | | | | |
 
 ## Check your understanding
 
@@ -112,7 +116,7 @@ Three cameras each attempt to send 1.2 Mbit/s. Which installations can the contr
 <details>
 <summary>Show answer</summary>
 
-A passes exactly at the threshold. B fails because 950 Kbit/s is 0.95 Mbit/s. C is inconclusive. Repeat the test and capture the receiver report. A missing measurement is different from a measured rate of zero.
+A passes exactly at the threshold. Leave its configuration in place. B fails because 950 Kbit/s is 0.95 Mbit/s. Keep that baseline and investigate where the stream lost throughput. C is inconclusive. Repeat the test and capture the receiver report before changing the network. A missing measurement is different from a measured rate of zero.
 
 </details>
 
@@ -120,6 +124,7 @@ A passes exactly at the threshold. B fails because 950 Kbit/s is 0.95 Mbit/s. C 
 
 | Symptom | What to check |
 | --- | --- |
+| Session Manager disconnected | Reconnect to the same host and account as in [chapter 01](../01-environment-setup/README.md). In B, check `ss -ltnp 'sport = :5201'` before starting another listener. If the original receiver stopped, repeat step 1. In A, repeat step 2 to restore the shell variables. Keep any partial logs and start a fresh 30-second test. |
 | The UPF restarted or changed address | Stop the test and save the logs. On this dedicated lab, run `docker compose stop ue gnb`. Verify the UPF still has the N3 address `10.0.1.5` expected by the SMF and gNB. Once it is ready, run `docker compose restart smf` and verify PFCP association in the SMF logs. Reconnect the gNB in [chapter 02](../02-deploy-5g-core/README.md), start one UE and confirm a fresh PDU session in [chapter 03](../03-5g-connectivity/README.md), then refresh the PID, addresses, and route before retesting. |
 | Missing interface, source address, or PID | After a UE container restart, repeat [chapter 03, steps 3–4](../03-5g-connectivity/README.md). Check `docker compose top ue` first. Start the simulator only if absent. Verify registration and the PDU session, then repeat step 2 here with the current PID, UE address, and tunnel to restore the host route before sending again. |
 | Only `eth0` appears or the route lookup fails | Confirm the PDU session is active and inspect the free-ran-ue tunnel and routes. Keep the sender bound to the UE tunnel. |

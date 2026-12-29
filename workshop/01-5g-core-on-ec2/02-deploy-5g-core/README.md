@@ -33,13 +33,16 @@ docker compose ps -a
 curl -sS -o /dev/null -w 'Webconsole HTTP %{http_code}\n' http://127.0.0.1:5000/
 ```
 
-Give the services time to start, then repeat the last two commands. The selected containers should stay up, and the Webconsole should return a 2xx response or a redirect. If a container exits, inspect its logs.
+Give the services time to start, then repeat the last two commands. The selected containers should stay up, and the Webconsole should return a 2xx response or a redirect. Now check whether the SMF can control the UPF.
 
 ```bash
-docker compose logs --tail=50 nrf amf smf upf
+docker compose logs upf
+docker compose logs smf
 ```
 
-If the UPF cannot create its GTP interface, revisit the [kernel checks in chapter 01](../01-environment-setup/README.md). If a service exited before the Network Repository Function (NRF) was ready, wait for the NRF to start and rerun the startup commands.
+Look for `Forwarder started` in the UPF logs and `Received PFCP Association Setup Accepted Response` in the SMF logs. The Packet Forwarding Control Protocol (PFCP) association lets the SMF install forwarding rules for the camera's session. The SMF may retry while the UPF starts. Wait a few seconds and recheck for a successful association before continuing.
+
+If the UPF cannot create its GTP interface, revisit the [kernel checks in chapter 01](../01-environment-setup/README.md). If a service exited, inspect `docker compose logs --tail=50 nrf amf smf upf`. If the Network Repository Function (NRF) was still starting, wait for it to become ready and rerun the startup commands.
 
 ## 3. Connect the base station
 
@@ -50,7 +53,7 @@ docker compose logs --tail=40 amf
 docker compose images
 ```
 
-Look for `N2 setup complete` or a similar message in the gNB logs. Match the timestamp to the NG Setup request in the AMF logs. The exact wording can vary across image versions.
+Match `N2 setup complete` in the gNB logs with `Send NG-Setup response` in the AMF logs at about the same time. The response and completion messages confirm the exchange even if the AMF log omits the request. The exact wording can vary across image versions.
 
 | Observation | Next step |
 | --- | --- |

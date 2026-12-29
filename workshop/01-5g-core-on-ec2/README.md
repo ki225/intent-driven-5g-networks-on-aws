@@ -8,9 +8,11 @@ Your job is to test one camera. **When the camera sends 1.2 Mbit/s for 30 second
 
 You'll start a 5G core and a simulated base station on Amazon EC2, register a device, and send UDP traffic. By the end, you'll know how to verify three separate outcomes — device registration, data session establishment, and application throughput.
 
+This lab adapts the [5GCityVerse](https://github.com/ki225/5GCityVerse) experiment to a single camera. Use the receiver's evidence to decide whether to leave the network alone, investigate a shortfall, or measure again.
+
 ## Choose a learning path
 
-- **Hands-on lab.** You need basic Linux and Docker skills and a dedicated EC2 instance that meets the [environment requirements](01-environment-setup/README.md). Use the same instance and Compose project throughout. Allow about 75 minutes, plus time to prepare the host and download images.
+- **Hands-on lab.** You need basic Linux and Docker skills. Use an organizer's host or [create your own with AWS CloudFormation](01-environment-setup/README.md). Use the same instance and Compose project throughout. Allow about 75 minutes, plus time to prepare the host and download images.
 - **Guided reading.** No AWS account is required. Follow the scenario, answer each review question, and assess the three sample results in chapter 04, and work through the capacity exercise in chapter 05. All example measurements are illustrative. Record your own results separately if you run the lab.
 
 ## Workshop modules
@@ -29,6 +31,6 @@ You'll start a 5G core and a simulated base station on Amazon EC2, register a de
 
 The lab simulates the radio link and keeps test traffic on a single host. You can run it without 5GCityVerse, Amazon EKS, a physical SIM card, or an AI model. The measurement you collect in chapter 04 gives you a baseline for evaluating future network changes.
 
-If you use your own AWS account, expect charges for EC2, Amazon EBS, and any billable network resources. Use the [AWS Pricing Calculator](https://calculator.aws/) to estimate costs for your Region and runtime. Follow the [cleanup steps](06-cleanup/README.md) even if you leave early.
+For the self-paced stack, budget for one `t3.large` EC2 instance, a 24 GiB gp3 Amazon EBS volume, a public IPv4 address, and any applicable data transfer. Use the [AWS Pricing Calculator](https://calculator.aws/) to estimate costs for your Region and runtime. Follow the [cleanup steps](06-cleanup/README.md) even if you leave early.
 
 **[Start chapter 00 →](00-introduction/README.md)**
