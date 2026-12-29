@@ -5,6 +5,8 @@ global:
       enabled: false
 gnb:
   enabled: true
+  image:
+    tag: "latest@sha256:e5fe125dd9bba3e5b8d27fcff6643c38ec338b3b42f176f8e348199a05395d15"
   nodeSelector:
     lab-site: edge-a
   upf:
@@ -13,5 +15,7 @@ gnb:
       serviceName: free5gc-upf-upf-service
 ue:
   enabled: true
+  image:
+    tag: "latest@sha256:e5fe125dd9bba3e5b8d27fcff6643c38ec338b3b42f176f8e348199a05395d15"
   nodeSelector:
     lab-site: edge-a

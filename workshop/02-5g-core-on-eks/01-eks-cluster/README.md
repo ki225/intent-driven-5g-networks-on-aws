@@ -6,6 +6,10 @@ Create a private EKS cluster and three single-node managed groups. The [Terrafor
 
 ## 1. Check the prerequisites
 
+**Starting with an empty lab account?** Follow [Create the self-paced environment](self-paced.md) from a local Bash terminal. It provisions the network and roles, prepares the worker configuration, and brings you back to step 3. Keep the same local terminal A throughout.
+
+**Using prepared infrastructure?** Follow the requirements and shell setup below.
+
 Use a dedicated account and a Linux management host in the lab VPC. Install Git, Bash, AWS CLI v2, Terraform 1.6 or later in the 1.x series, Helm 3, and a kubectl client compatible with your cluster. Use a trusted identity with permission to provision the listed resources and pass the two existing IAM roles. The creator receives cluster administrator access.
 
 | Bring to the lab | Verify before applying |
@@ -16,7 +20,7 @@ Use a dedicated account and a Linux management host in the lab VPC. Install Git,
 | [Node IAM role](https://docs.aws.amazon.com/eks/latest/userguide/create-node-role.html) | Trust EC2. Provide worker and image pull permissions. This self-contained lab expects the IPv4 VPC CNI permissions on the node role unless the organizer supplies a separate CNI identity. |
 | [Custom worker AMI](https://docs.aws.amazon.com/eks/latest/userguide/launch-templates.html) | EKS-compatible x86_64 Amazon Linux 2023 with nodeadm, kubelet, containerd, matching kernel and gtp5g module, SCTP, TUN, and conntrack support for SCTP. Load the modules on boot. Verify the image in your Region before starting. |
 
-The lab does not create a VPC, NAT gateway, IAM roles, or AMI. A stock image without gtp5g cannot run this UPF. Check the [gtp5g project](https://github.com/free5gc/gtp5g) for build requirements. Use a supported Kubernetes minor version that matches the image and the [Metrics Server add-on](https://docs.aws.amazon.com/eks/latest/userguide/metrics-server.html).
+The prepared-infrastructure path uses your existing network, IAM roles, and worker AMI. A stock image without gtp5g cannot run this UPF. Check the [gtp5g project](https://github.com/free5gc/gtp5g) for build requirements. Use a supported Kubernetes minor version that matches the image and the [Metrics Server add-on](https://docs.aws.amazon.com/eks/latest/userguide/metrics-server.html).
 
 ## 2. Prepare your shell
 
@@ -54,11 +58,38 @@ export CLUSTER=$(terraform -chdir="$TF" output -raw cluster_name)
 
 ## 4. Verify the cluster
 
-Use a separate kubeconfig so that the lab cannot change the default context. In any additional shell, export the same `KUBECONFIG` and `NS` before running kubectl.
+Use a separate kubeconfig so that the lab cannot change the default context. In any additional shell, export the same `KUBECONFIG`, AWS profile, Region, and `NS` before running kubectl.
 
 ```bash
 export KUBECONFIG="$HOME/.kube/$CLUSTER-workshop"
-aws eks update-kubeconfig --region "$REGION" --name "$CLUSTER" --alias "$CLUSTER"
+aws eks update-kubeconfig --region "$REGION" --name "$CLUSTER" --alias "$CLUSTER" \
+  --kubeconfig "$KUBECONFIG"
+```
+
+**Self-paced stack only** — From **terminal A**, route the Kubernetes client through the relay. Keep the EKS hostname for [TLS certificate verification](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_set-cluster/). The cluster entry uses the Amazon Resource Name (ARN), even though the context has a shorter alias.
+
+```bash
+API=$(aws eks describe-cluster --name "$CLUSTER" --query cluster.endpoint --output text)
+ARN=$(aws eks describe-cluster --name "$CLUSTER" --query cluster.arn --output text)
+kubectl config set-cluster "${ARN:?}" --server=https://127.0.0.1:16443 \
+  --tls-server-name="${API#https://}"
+printf 'export AWS_PROFILE=%q AWS_REGION=%q RELAY_ID=%q API=%q\n' \
+  "$AWS_PROFILE" "$REGION" "$RELAY_ID" "$API"
+```
+
+Open a separate **local relay terminal** on the same computer. Paste the printed `export` line there, then start [Session Manager remote host forwarding](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html#sessions-remote-port-forwarding).
+
+```bash
+aws ssm start-session --region "$AWS_REGION" --target "$RELAY_ID" \
+  --document-name AWS-StartPortForwardingSessionToRemoteHost \
+  --parameters "host=${API#https://},portNumber=443,localPortNumber=16443"
+```
+
+Wait for port 16443 to open. Keep the relay running through workload cleanup. If the session ends, restart the same forwarding command. The relay uses a separate terminal from the UE in terminal B.
+
+**All paths** — Back in **terminal A**, verify access.
+
+```bash
 kubectl config current-context
 kubectl get nodes -L lab-site,topology.kubernetes.io/zone
 kubectl -n kube-system get pods

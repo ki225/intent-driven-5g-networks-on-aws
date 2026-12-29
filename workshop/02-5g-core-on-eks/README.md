@@ -7,11 +7,11 @@ A city wants to move packet processing closer to its traffic cameras. Does chang
 You will use Terraform for Amazon Elastic Kubernetes Service (Amazon EKS), Helm for free5GC, and **free-ran-ue for both the gNB and the UE**. The receiver runs iperf3 on a separate node. You can start here or bring a report from [Workshop 1](../01-5g-core-on-ec2/README.md).
 
 > [!IMPORTANT]
-> This is a lab guide. The Terraform configuration and Helm templates have been checked locally. The full deployment and traffic path still need validation on AWS. All sample measurements are illustrative. Use a dedicated lab account and test subscribers only.
+> We tested the self-paced path on 2026-12-30 (Taipei time) in `us-east-1` with EKS 1.35 and UPF v4.3.1. Both placements completed a single-UE baseline, a test under load, recovery after receiver replacement, and receiver scaling. We verified cleanup. The test excluded 20-UE traffic and the prepared-infrastructure path. Sample measurements are illustrative. Use a dedicated lab account and test subscribers only.
 
 ## Choose a path
 
-- **Hands-on lab.** Start with a prepared VPC, IAM roles, management host, and compatible worker AMI as described in [01](01-eks-cluster/README.md). The estimate excludes preparing these inputs, waiting for AWS resources, and repeating an entire deployment. Keep the same Bash session and working directory for chapters 01–09.
+- **Hands-on lab.** [Create the self-paced environment](01-eks-cluster/self-paced.md) from Linux or WSL, or use [prepared infrastructure](01-eks-cluster/README.md). Keep the same Bash session and working directory for chapters 01–09. The 150 minutes cover one placement, excluding setup and AWS provisioning. To compare placements, allow extra time for [Run B](08-deployment-comparison/README.md#2-reset-the-lab-for-another-run), which repeats the application deployment and traffic test.
 - **Guided reading.** Follow the topology and checkpoints, then use the sample worksheet in [08](08-deployment-comparison/README.md). You can do this without AWS credentials.
 - **Facilitated event.** If the organizer provides a cluster, use the dedicated context and site labels they supply. Skip infrastructure creation and destruction. Use a dedicated cluster per team because the chart uses fixed resource names.
 

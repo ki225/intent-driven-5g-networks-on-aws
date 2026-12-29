@@ -11,6 +11,7 @@ Use the [single-host report](../../01-5g-core-on-ec2/04-city-traffic/README.md) 
 | Measure | EC2 · single host | EKS · central UPF | EKS · edge-a UPF |
 | --- | --- | --- | --- |
 | Instance types, AZs, image IDs | | | |
+| UPF node and other workloads that changed nodes | N/A | | |
 | UE tunnel address and receiver peer | | | |
 | Receiver Mbit/s over 30 s | | | |
 | Lost / total UDP datagrams and jitter (ms) | | | |
@@ -23,9 +24,13 @@ Use the [single-host report](../../01-5g-core-on-ec2/04-city-traffic/README.md) 
 
 Keep the payload at 1,200 bytes and the offered load at 1.2 Mbit/s. Collect CPU and memory at the same point in the run. Record the units. For example, `250m` in Kubernetes represents one quarter of a CPU core. Compare like scopes and sampling windows. A Pod measurement excludes the other workloads on its node. Ping RTT includes the return path and differs from one-way camera delay.
 
+Compare the `NODE` column in the two baseline `placement.txt` files from chapter 06. Match workloads by function because Pod names can change. Confirm that the UPF moved from the central worker to the gNB's worker. Record any other services that moved, including those without site selectors. A single pair of measurements cannot establish that the UPF move caused a change in RTT or throughput. Repeat the test under comparable conditions before drawing that conclusion.
+
 ## 2. Reset the lab for another run
 
-Skip this section if you are finished testing. Save the current run outside the cluster, including its placement, image IDs, and recovery measurements. This reset deletes the lab subscriber and active sessions. Verify the context and lab releases as in [chapter 09](../09-cleanup/README.md). Stop the UE in terminal B with **Ctrl+C**.
+**To compare placement, complete both Run A (`central`) and Run B (`edge-a`).** If you have only the central baseline, use the reset below for Run B. If you stop after one run, report that placement's service result and leave the effect of moving the UPF unresolved. Once you have both runs or choose to stop, skip to step 3.
+
+Save the current run outside the cluster, including its placement, image IDs, and recovery measurements. This reset deletes the lab subscriber and active sessions. Verify the context and lab releases as in [chapter 09](../09-cleanup/README.md). Stop the UE in terminal B with **Ctrl+C**.
 
 ```bash
 kubectl config current-context

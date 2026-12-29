@@ -9,10 +9,11 @@ An operator wants to shorten the path from the base station to the UPF. You will
 ```bash
 kubectl get nodes -L lab-site,topology.kubernetes.io/zone
 kubectl -n "$NS" get pods -o wide
-kubectl -n "$NS" get deploy -o custom-columns='FUNCTION:.metadata.name,SITE:.spec.template.spec.nodeSelector.lab-site'
+kubectl -n "$NS" get deployments,statefulsets \
+  -o custom-columns='KIND:.kind,NAME:.metadata.name,SITE:.spec.template.spec.nodeSelector.lab-site'
 ```
 
-Match the node names from the first two commands. A selector constrains scheduling. The Pod's node name tells you what actually happened. Other core services without a site selector can run on any eligible worker.
+Match the node names from the first two commands. A selector constrains scheduling. The Pod's node name tells you what actually happened. MongoDB uses a StatefulSet. Other core services without a site selector can run on any eligible worker.
 
 | Component | Run A | Run B |
 | --- | --- | --- |
@@ -25,7 +26,7 @@ In Run A, N3 crosses workers. In Run B, the gNB and UPF share a worker, while N4
 
 ## 2. Preview the alternate layout
 
-Render both profiles. Use the same release and namespace as chapter 03. The following commands leave the cluster unchanged.
+Render both profiles. Use the same release and namespace as chapter 03. Keep the API relay running if you use one. The [client dry run](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/) can contact the API for discovery and validation. It leaves the cluster unchanged.
 
 ```bash
 for site in central edge-a; do
@@ -34,16 +35,21 @@ for site in central edge-a; do
     --set-string "free5gc-upf.upf.nodeSelector.lab-site=$site" \
     > "$RUN/$site.yaml"
   echo "$site"
-  grep -B 1 'lab-site:' "$RUN/$site.yaml"
+  printf 'KIND\tNAME\tSITE\n'
+  kubectl create --dry-run=client -n "$NS" -f "$RUN/$site.yaml" \
+    -o jsonpath='{.kind}{"\t"}{.metadata.name}{"\t"}{.spec.template.spec.nodeSelector.lab-site}{"\n"}' \
+    | awk 'NF == 3'
 done
 kubectl -n "$NS" get deploy/free5gc-helm-free5gc-upf-upf -o yaml | grep 'lab-site:'
 ```
 
-Find the UPF Deployment in each file. Only the UPF's **site selector** should change. Confirm that the running release still uses `central` on your first pass. If a Pod is Pending, inspect its events for insufficient resources or an unmatched selector before proceeding.
+Expect four rows with a site selector for each profile. AMF, SMF, and MongoDB stay on `central`. Only the UPF Deployment changes to `edge-a`. Confirm that the running release still uses `central` on your first pass. If a Pod is Pending, inspect its events for insufficient resources or an unmatched selector before proceeding.
 
 ## 3. Plan the second run
 
 Continue to chapter 05 with the current release. After saving Run A in [chapter 08](../08-deployment-comparison/README.md), you can repeat the experiment with `UPF_SITE=edge-a`. Use a fresh release so the SMF and gNB discover the new UPF address. The lab has one UPF at a time and provides no live session migration.
+
+Only the UPF site selector changes between the two profiles. Kubernetes can also reschedule services without site selectors when you recreate the release. Keep the `placement.txt` file from each [chapter 06 measurement](../06-city-traffic/README.md) to check what actually moved.
 
 **Checkpoint** — Predict which hop will become local to a worker. Explain why that change alone cannot guarantee a lower end-to-end RTT.
 

@@ -17,7 +17,8 @@ spec:
         lab-site: edge-b
       containers:
         - name: receiver
-          image: alonza0314/free-ran-ue:latest
+          image: alonza0314/free-ran-ue:latest@sha256:e5fe125dd9bba3e5b8d27fcff6643c38ec338b3b42f176f8e348199a05395d15
+          imagePullPolicy: Always
           command: ["iperf3", "-s", "-p", "5201", "--forceflush"]
           ports:
             - {name: control, containerPort: 5201, protocol: TCP}
