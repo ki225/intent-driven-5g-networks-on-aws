@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -73,11 +74,130 @@ class Cases(unittest.TestCase):
 
     def test_result_below_target(self):
         plan = self.prepare()
-        with patch("builtins.input", return_value="APPROVE " + plan["case_id"]), \
-                patch("lab.sample", return_value={"receiver_mbps": 4.99, "mean_rtt_ms": 20}):
+        with patch("builtins.input", return_value="APPROVE " + plan["case_id"]):
             self.run_step("execute")
+        result = {**lab.read("after"), "receiver_mbps": 4.99}
+        Path("after.json").write_text(json.dumps(result))
         self.run_step("verify")
         self.assertEqual(lab.read("report")["status"], "UNSATISFIED")
+
+    def prepare_live(self):
+        settings = dict(region="test", context="lab", model="mock", table="reports")
+        env = patch("lab.live_settings", return_value=settings)
+        env.start()
+        self.addCleanup(env.stop)
+        self.run_step("init", "accident", "--live")
+        case = lab.read("case")
+        state = {"upf": {"ip": "10.0.0.8"}}
+        baseline = dict(receiver_mbps=1.19, mean_rtt_ms=12, loss_pct=0,
+                        jitter_ms=0.1, peer=state["upf"]["ip"])
+        choices = [lab.SCENARIOS["accident"]["intent"], {"action": "TEST", "proposed_kbps": 6000}]
+        with patch("lab.snapshot", return_value=state), \
+                patch("lab.measure", side_effect=[baseline, {**baseline, "receiver_mbps": 5.7}]), \
+                patch("lab.converse", side_effect=choices), \
+                patch("builtins.input", side_effect=["BASELINE", "APPROVE " + case["id"]]):
+            for step in ("observe", "translate", "analyze", "plan", "execute"):
+                self.run_step(step)
+
+    def test_live_report_and_publication(self):
+        self.prepare_live()
+        with patch("lab.aws") as aws:
+            self.run_step("publish", "baseline")
+            self.run_step("verify")
+            self.run_step("publish", "after")
+            self.run_step("archive")
+        self.assertEqual([c.args[2] for c in aws.call_args_list],
+                         ["put-metric-data", "put-metric-data", "put-item"])
+        record = json.loads(aws.call_args.kwargs["Item"]["Report"]["S"])
+        self.assertEqual(record["status"], "SATISFIED")
+        self.assertNotIn("peer", record["evidence"])
+        self.assertNotIn("peer", record["baseline"])
+
+    def test_mismatched_or_truncated_after_is_inconclusive(self):
+        self.prepare_live()
+        after = lab.read("after")
+        bad = [{"source": "offline"}, {"case_id": "another"}, {"phase": "baseline"},
+               {"offered_kbps": 1200}, {"time": lab.read("decision")["time"] - 1},
+               {"peer": "simulated"}, {"loss_pct": 101}, {"mean_rtt_ms": None},
+               {"time": 9999999999}, {"extra": "unexpected"}]
+        for raw in [json.dumps({**after, **change}) for change in bad] + ['{"time":', "null"]:
+            with self.subTest(raw=raw), patch("lab.aws") as aws:
+                Path("after.json").write_text(raw)
+                self.run_step("verify")
+                self.assertEqual(lab.read("report")["status"], "INCONCLUSIVE")
+                with self.assertRaises(ValueError):
+                    self.run_step("publish", "after")
+                aws.assert_not_called()
+                self.run_step("archive")
+                record = json.loads(aws.call_args.kwargs["Item"]["Report"]["S"])
+                self.assertEqual(record["status"], "INCONCLUSIVE")
+                self.assertIsNone(record["evidence"])
+                Path("report.json").unlink()
+
+    def test_recheck_before_publishing_or_archiving(self):
+        self.prepare_live()
+        self.run_step("verify")
+        Path("after.json").write_text(json.dumps({**lab.read("after"), "source": "offline"}))
+        with patch("lab.aws") as aws:
+            for cmd in (("publish", "after"), ("archive",)):
+                with self.assertRaisesRegex(ValueError, "Report differs"):
+                    self.run_step(*cmd)
+            Path("baseline.json").write_text(json.dumps({**lab.read("baseline"), "case_id": "other"}))
+            with self.assertRaisesRegex(ValueError, "Unexpected baseline"):
+                self.run_step("publish", "baseline")
+            aws.assert_not_called()
+
+    def test_existing_result_prevents_execution(self):
+        self.prepare()
+        Path("after.json").write_text("{}")
+        with patch("lab.sample") as send, self.assertRaisesRegex(ValueError, "Unexpected result"):
+            self.run_step("execute")
+        send.assert_not_called()
+        self.assertFalse(Path("decision.json").exists())
+
+    def test_unknown_decision_cannot_approve(self):
+        self.prepare_live()
+        Path("decision.json").write_text(json.dumps({**lab.read("decision"), "status": "PENDING"}))
+        with self.assertRaisesRegex(ValueError, "Invalid approval"):
+            self.run_step("verify")
+
+    def test_invalid_model_responses_retained_locally(self):
+        settings = dict(region="test", model="mock")
+        response = {"stopReason": "end_turn", "output": {"message": {"content": [{"text": "bad"}]}}}
+        with patch("lab.aws", return_value=response), self.assertRaises(json.JSONDecodeError):
+            lab.extract(settings, "test")
+        self.assertEqual(lab.read("translation-response"), response)
+        truncated = {"stopReason": "max_tokens"}
+        with patch("lab.aws", return_value=truncated), self.assertRaisesRegex(ValueError, "Incomplete"):
+            lab.propose({"mode": "live", "settings": settings},
+                        {"action": "TEST", "proposed_kbps": 6000}, {})
+        self.assertEqual(lab.read("proposal-response"), truncated)
+        self.assertFalse(Path("plan.json").exists())
+
+    def test_failed_iperf_preserves_stdout(self):
+        state = {"ue": {"name": "camera"}, "receiver": {"ip": "10.0.0.9"}, "camera": "10.60.0.1"}
+        error = '{"error":"server busy"}'
+        results = [subprocess.CompletedProcess(["ping"], 0, "five replies"),
+                   subprocess.CompletedProcess(["iperf3"], 1, error)]
+        with patch("network.snapshot", return_value=state), \
+                patch("subprocess.run", side_effect=results), self.assertRaises(subprocess.CalledProcessError):
+            network.measure("test", state, 1200, "baseline")
+        self.assertEqual(Path("baseline-iperf.json").read_text(), error)
+        self.assertFalse(Path("baseline.json").exists())
+
+    def test_workshop_setup_and_navigation(self):
+        workshop = Path(__file__).resolve().parents[1]
+        setup = (workshop / "01-environment-setup/README.md").read_text(encoding="utf-8")
+        for variable in ("CLUSTER", "KUBECONFIG"):
+            self.assertIn(f"export {variable}=", setup)
+        self.assertIn("auth can-i create pods --subresource=exec", setup)
+        self.assertNotIn("auth can-i create pods/exec", setup)
+        root = workshop.parents[1]
+        index = (root / "README.md").read_text(encoding="utf-8")
+        for link in ("docs/architecture/5gcityverse-aws.png", f"workshop/{workshop.name}/README.md",
+                     f"workshop/{workshop.name}/10-cleanup/README.md"):
+            self.assertIn(f"]({link})", index)
+            self.assertTrue((root / link).is_file())
 
     def test_modified_plan(self):
         plan = self.prepare()

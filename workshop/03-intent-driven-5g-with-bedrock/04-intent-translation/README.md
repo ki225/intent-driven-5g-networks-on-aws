@@ -50,7 +50,7 @@ else:
 PY
 ```
 
-If the live call returns `AccessDenied`, confirm the Region, model ID, and `bedrock:InvokeModel` permission. If output is truncated, contains Markdown fences, or differs from the expected fields, stop. Inspect the request and model compatibility. Keep the failed attempt and start a fresh case at chapter 01. Never paste generated text into a shell.
+If the live call returns `AccessDenied`, confirm the Region, model ID, and `bedrock:InvokeModel` permission. When Converse returns a response, the CLI saves it locally in `translation-response.json` before validating the model text. If the text is truncated, contains Markdown fences, or differs from the expected fields, stop. Inspect the response and request in your private case directory. Keep the failed attempt and start a fresh case at chapter 01. Never paste generated text into a shell.
 
 **Checkpoint** — Show which field came from the user, which field came from policy, and why the extra command was rejected.
 

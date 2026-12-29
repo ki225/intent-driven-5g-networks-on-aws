@@ -11,7 +11,7 @@ echo "${CASES:?Use the original lab shell}"
 find "$CASES" -name report.json -print
 ```
 
-Review each case directory. Retain the request, intent, gap, plan, decision if applicable, and receiver evidence according to lab policy. Protect topology files and raw output. Copy the selected files to approved storage and check that you can open them. Temporary directories may be cleared when the host restarts.
+Review each case directory. Retain the request, intent, gap, plan, decision if applicable, and receiver evidence according to lab policy. Keep topology files, raw probe output and model responses private. Copy only the selected files to approved storage and check that you can open them. Temporary directories may be cleared when the host restarts.
 
 **Offline-only participants** can finish here. To remove local files, return to the repository and remove only your reviewed case directories using your file manager. Live participants who also ran chapter 09 replay must still complete the following steps.
 

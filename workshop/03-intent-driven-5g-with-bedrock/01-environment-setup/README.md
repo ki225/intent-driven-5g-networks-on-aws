@@ -39,16 +39,16 @@ Use the same Linux management host and terminal A from [Workshop 2, chapter 06](
 
 ```bash
 export AWS_REGION="${REGION:?Use the Workshop 2 Region}"
-echo "${CLUSTER:?Expected the Workshop 2 context alias}"
-echo "${KUBECONFIG:?Use the dedicated lab kubeconfig}"
+export CLUSTER="${CLUSTER:?Expected the Workshop 2 context alias}"
+export KUBECONFIG="${KUBECONFIG:?Use the dedicated lab kubeconfig}"
 aws --version
 aws sts get-caller-identity
 kubectl config current-context
 kubectl --context "$CLUSTER" -n free5gc get pods -o wide
-kubectl --context "$CLUSTER" -n free5gc auth can-i create pods/exec
+kubectl --context "$CLUSTER" -n free5gc auth can-i create pods --subresource=exec
 ```
 
-Confirm the account, Region, context, and namespace belong to the lab. The operator needs permission to get and list Pods and execute commands in the UE Pod. Use a dedicated lab role and cluster. Keep the Pod execution permission away from the model. The script uses the explicit `CLUSTER` context for every kubectl call.
+Confirm the account, Region, context, and namespace belong to the lab. Expect `yes` from the [Pod exec permission check](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/). Stop on `no` and ask the organizer to check your lab role. The operator needs permission to get and list Pods and execute commands in the UE Pod. Keep Pod execution permission away from the model. Export the context and kubeconfig even for a prebuilt cluster so the Python CLI inherits both settings.
 
 Use a Linux host with GNU date and the AWS CLI v2 that includes `aws bedrock-runtime converse`. The UE image must support `ping` and `iperf3 --bind-dev` with JSON receiver summaries.
 

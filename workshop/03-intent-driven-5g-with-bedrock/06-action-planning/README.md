@@ -20,7 +20,7 @@ Inspect `proposal.json` first. For the accident replay, expect the following pro
 {"action": "TEST", "proposed_kbps": 6000}
 ```
 
-The local planner independently calculates the only permitted action. A mismatch, unexpected field, or modified rate stops planning. Keep the rejected proposal for diagnosis and start a fresh case. Never change an escalation into an approval by editing a file.
+The local planner independently calculates the only permitted action. A mismatch, unexpected field, or modified rate stops planning. In live mode, inspect `proposal-response.json` for the original Converse response if the model text cannot be parsed. Keep the failed case for diagnosis and start a fresh one. Never change an escalation into an approval by editing a file.
 
 In `plan.json` find `case_id`, `mode`, `action`, `reason`, `proposed_kbps`, `cap_kbps`, and `duration_s`. Review the embedded baseline and intent. The local planner evaluates the following rules in order.
 

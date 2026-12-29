@@ -40,6 +40,7 @@ For an approved accident replay, expect an offered load of 6,000 Kbit/s. In live
 | --- | --- |
 | Plan validation failed before a decision | Keep the case for diagnosis. Review the original request and start a new case. |
 | `APPROVED` but no `after.json` | Wait until the command has stopped. Verify as inconclusive and inspect the saved files. |
+| Unexpected result before approval | The CLI refuses to send traffic if `after.json` already exists. Preserve the folder and start a new case. |
 | UE restarted or receiver IP changed | Restore the path with [Workshop 2 recovery steps](../../02-5g-core-on-eks/06-city-traffic/README.md), then collect a fresh baseline in a new case. |
 | Case already closed for execution | Keep the original decision. A new action requires a new case and approval. |
 

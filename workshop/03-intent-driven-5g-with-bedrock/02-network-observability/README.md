@@ -32,6 +32,8 @@ In live mode, inspect the printed topology before typing `BASELINE`. The CLI sen
 
 The RTT sample describes the path before load. It cannot establish one-way delay or latency under load. In live mode, inspect `baseline-ping.txt` and `baseline-iperf.json`. The verifier expects the Linux ping summary in English, iperf3 JSON with `end.sum_received` and the receiver's text report in `server_output_text`. Its data peer must match the UPF Pod IP. Missing fields or a direct UE Pod path stop the test. Check the image versions and Workshop 2 route and NAT settings, then start a fresh case.
 
+If a probe exits with an error, inspect its saved standard output and the terminal error. The iperf3 file may contain only an error message. A raw file alone cannot establish a baseline. Start a fresh case after you correct the problem.
+
 ## 3. Publish the observation (AWS only)
 
 ```bash

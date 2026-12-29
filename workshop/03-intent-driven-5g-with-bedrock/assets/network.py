@@ -21,16 +21,19 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def kubectl(context, *args):
+def kubectl(context, *args, output=None):
     result = subprocess.run(
         ["kubectl", "--context", context, "-n", "free5gc", *args],
-        text=True, stdout=subprocess.PIPE, check=True, timeout=90,
+        text=True, stdout=subprocess.PIPE, timeout=90,
     )
+    if output:
+        Path(output).write_text(result.stdout, encoding="utf-8")
+    result.check_returncode()
     return result.stdout
 
 
-def ue(context, pod, *args):
-    return kubectl(context, "exec", pod, "-c", "ue", "--", *args)
+def ue(context, pod, *args, output=None):
+    return kubectl(context, "exec", pod, "-c", "ue", "--", *args, output=output)
 
 
 def snapshot(context):
@@ -98,11 +101,11 @@ def measure(context, state, kbps, phase):
     require(type(kbps) is int and 0 < kbps <= CAP_KBPS, "Rate outside lab policy")
     require(snapshot(context) == state, "Topology changed. Start a fresh case.")
     pod, receiver = state["ue"]["name"], state["receiver"]["ip"]
-    ping = ue(context, pod, "ping", "-I", "ueTun0", "-c", "5", "-W", "2", receiver)
-    Path(f"{phase}-ping.txt").write_text(ping, encoding="utf-8")
+    ping = ue(context, pod, "ping", "-I", "ueTun0", "-c", "5", "-W", "2", receiver,
+              output=f"{phase}-ping.txt")
     raw = ue(context, pod, "iperf3", "-c", receiver, "-p", "5201",
              "-B", state["camera"], "--bind-dev", "ueTun0", "-u", "-b", f"{kbps}K",
-             "-l", "1200", "-t", str(DURATION), "-J", "--get-server-output")
-    Path(f"{phase}-iperf.json").write_text(raw, encoding="utf-8")
+             "-l", "1200", "-t", str(DURATION), "-J", "--get-server-output",
+             output=f"{phase}-iperf.json")
     require(snapshot(context) == state, "Topology changed during measurement")
     return read_result(raw, ping, state)

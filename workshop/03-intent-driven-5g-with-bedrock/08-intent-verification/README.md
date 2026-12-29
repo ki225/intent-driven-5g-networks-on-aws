@@ -23,12 +23,16 @@ Use the first matching outcome below.
 
 For an approved accident replay, the receiver improves from **1.19 to 5.72 Mbit/s** and mean pre-test RTT changes from **12 to 17 ms**. The report passes both thresholds. The loss and jitter observations are still relevant. One passing sample cannot establish sustained service or prove a network capacity improvement.
 
+Compare `case_id`, `source`, `phase`, `offered_kbps` and `peer` with the case, plan and topology. The test sample must be dated at or after approval. A missing, incomplete or mismatched result after approval produces `INCONCLUSIVE` with `null` evidence. Inspect the original files and start a fresh case to retry. An invalid baseline or approval stops verification.
+
 ## 2. Check live evidence (AWS only)
 
 For a completed test, inspect `after-iperf.json` and `after-ping.txt`. Confirm that `end.sum_received.bits_per_second` divided by 1,000,000 matches the report. Check the peer in `server_output_text` against the UPF Pod IP in `topology.json`. An unexpected path or missing evidence merits investigation. For `KEEP` use the baseline files.
 
+Run the following command only when `report.json` shows `TEST` with `SATISFIED` or `UNSATISFIED`. For every other outcome, skip to step 3. The CLI checks the evidence again before publishing or archiving.
+
 ```bash
-if test -f after.json; then lab publish after; fi
+lab publish after
 ```
 
 In the CloudWatch query from chapter 02, change the phase to `after` and select the current scenario. Do not publish a fabricated zero for a missing result.
