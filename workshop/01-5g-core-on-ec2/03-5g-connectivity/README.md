@@ -6,17 +6,24 @@ The camera at intersection A is ready to connect. You'll create a test subscribe
 
 ## 1. Open the free5GC Webconsole
 
-If your event provides a private Webconsole URL, open it and continue to step 2. Otherwise, run the following commands in a **Bash terminal on your local computer**. Enter the Region and instance ID to start [Session Manager port forwarding](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html#sessions-start-port-forwarding).
+If your event provides a private Webconsole URL, open it and continue to step 2. Otherwise, return to the **local Bash terminal** from chapter 01. In a new terminal, first run `export AWS_PROFILE=your-profile` with the recorded profile name and verify `aws sts get-caller-identity`. Use the same Region and instance ID to start [Session Manager port forwarding](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html#sessions-start-port-forwarding).
+
+Paste the entire block, including the braces, then enter each value when prompted.
 
 ```bash
-read -rp 'AWS Region: ' REGION
-read -rp 'EC2 instance ID: ' INSTANCE_ID
-aws ssm start-session --region "$REGION" --target "$INSTANCE_ID" \
-  --document-name AWS-StartPortForwardingSession \
-  --parameters '{"portNumber":["5000"],"localPortNumber":["15000"]}'
+{
+  read -rp 'AWS Region: ' REGION
+  read -rp 'EC2 instance ID: ' INSTANCE_ID
+  aws ssm start-session --region "$REGION" --target "$INSTANCE_ID" \
+    --document-name AWS-StartPortForwardingSession \
+    --parameters '{"portNumber":["5000"],"localPortNumber":["15000"]}'
+}
 ```
 
-Leave the session open. In your local browser, visit [http://127.0.0.1:15000](http://127.0.0.1:15000) and sign in with your lab administrator account. If you set up the environment yourself, follow the [free5GC Webconsole guide](https://free5gc.org/guide/Webconsole/Create-Subscriber-via-webconsole/).
+Leave the session open. In your local browser, visit [http://127.0.0.1:15000](http://127.0.0.1:15000). Use your organizer's Webconsole account or, for a fresh self-paced deployment, the initial administrator credentials in **step 4** of the [free5GC Webconsole guide](https://free5gc.org/guide/Webconsole/Create-Subscriber-via-webconsole/). These credentials are separate from your AWS and Linux accounts.
+
+> [!TIP]
+> If the page stays blank or stops loading, run `curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5000/` in **EC2 terminal A**. If it returns `200`, press **Ctrl+C** in the **local terminal** to stop the old forwarding session, rerun the port forwarding command, and refresh the page. Leave the containers running. If the host check fails, revisit [chapter 02, step 2](../02-deploy-5g-core/README.md#2-start-the-core).
 
 ## 2. Create a subscriber for the camera
 
@@ -27,8 +34,8 @@ Under **Subscribers**, search for `208930000000001`. If the subscriber exists, v
 | PLMN | MCC `208` and MNC `93` |
 | UE ID / SUPI | `imsi-208930000000001`. If the form supplies a prefix, enter only the remaining characters. |
 | Authentication | Match `encPermanentKey`, `encOpcKey`, and `authenticationManagementField` under `ue.authenticationSubscription` in the instance's `config/uecfg.yaml`. This example uses OPc. |
-| S-NSSAI | Use SST `1` and one slice differentiator, `010203`. |
-| DNN | Use `internet` for this slice and allow IPv4. |
+| S-NSSAI | The default form shows two slices. Remove the entry with SD `112233`. Keep only SST `1`, SD `010203`. |
+| DNN | Use `internet` for the remaining slice. Leave static IPv4 disabled so the SMF assigns the address. This form has no separate PDU session type selector. |
 
 Keep the other lab defaults. Check that the uplink rate limit allows 1.2 Mbit/s, then save the subscriber. Use only test subscriber data and keep authentication fields out of screenshots and reports.
 
@@ -51,13 +58,20 @@ docker compose exec -d ue sh -c 'exec ./free-ran-ue ue -c ./uecfg.yaml -n 1 > "$
 docker compose exec -T ue tail -n 35 "$UE_LOG"
 ```
 
-Wait a few seconds and rerun the last command. Look for the following events in order.
+Wait a few seconds and rerun the last command. Confirm all three events. The UE IP can appear before the session completion message.
 
 | Log text or equivalent | What it confirms |
 | --- | --- |
 | `UE Registration finished` | The core accepted the UE registration. |
 | `PDU session establishment complete` | The network established a data session. |
-| `PDU session UE IP` and a matching `ueTun0` in step 4 | Applications can send packets through the interface. |
+| `PDU session UE IP` | Match this address to the tunnel interface in step 4 to identify the camera's data path. |
+
+If earlier messages have scrolled out of view, search the full log for this attempt. If you reconnected, restore `UE_LOG` to the path you recorded first.
+
+```bash
+docker compose exec -T ue cat "${UE_LOG:?}" | \
+  grep -Ei 'registration finished|PDU session establishment complete|PDU session UE IP'
+```
 
 ## 4. Identify the camera's tunnel
 
