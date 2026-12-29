@@ -19,13 +19,13 @@ Find `N2 setup complete`. Compare the UPF endpoint in the wrapper output with th
 
 ## 2. Add the camera subscriber
 
-In terminal A, forward the private Webconsole to the management host's loopback address.
+In terminal A, forward the private Webconsole to the loopback address on the computer running kubectl. With the self-paced setup, this is your local Linux or WSL environment. Leave the API relay on port 16443 running.
 
 ```bash
 kubectl -n "$NS" port-forward service/webui-service 15000:5000
 ```
 
-Open [the Webconsole](http://127.0.0.1:15000) on the management host. If you use a remote host, forward local port 15000 to its loopback port 15000 through your approved private session first. Sign in with the lab administrator account and follow the [free5GC subscriber guide](https://free5gc.org/guide/Webconsole/Create-Subscriber-via-webconsole/).
+Open [the Webconsole](http://127.0.0.1:15000) in your local browser. If you use a remote management host, first forward local port 15000 to its loopback port 15000 through your approved private session. Use your organizer's Webconsole account or, for a fresh self-paced deployment, the initial administrator credentials in **step 4** of the [free5GC subscriber guide](https://free5gc.org/guide/Webconsole/Create-Subscriber-via-webconsole/).
 
 Choose **Subscribers**, search for `208930000000001`, and choose **Create** if it is missing. Match the [free-ran-ue chart values](https://github.com/free-ran-ue/fru-helm/blob/9f116c60cf96f896cacb5db1c6593d87398a5fb5/values.yaml) under `ue.configuration`.
 
@@ -34,24 +34,29 @@ Choose **Subscribers**, search for `208930000000001`, and choose **Create** if i
 | PLMN and MSIN | MCC `208`, MNC `93`, MSIN `0000000001` |
 | SUPI | `imsi-208930000000001`. Omit any prefix already displayed by the form. |
 | Authentication | Use the test `encPermanentKey`, `encOpcKey` (OPc), and `authenticationManagementField` from the UE configuration. |
-| Slice and data network | SST `1`, SD `010203`, DNN `internet`, IPv4, and an uplink limit above 1.2 Mbit/s |
+| S-NSSAI | The default form lists two slices. Remove SD `112233` and keep only SST `1`, SD `010203`. |
+| Data network | Use DNN `internet` and an uplink limit above 1.2 Mbit/s. Leave static IPv4 disabled so the SMF assigns the UE address. |
 
 Save the entry, sign out, and press **Ctrl+C** in terminal A to stop forwarding. Keep test authentication fields out of your report.
 
 ## 3. Start one camera UE
 
-In terminal A, print the path to the lab kubeconfig.
+In terminal A, print the settings for terminal B. These commands print a profile name when configured and leave credentials out of the output.
 
 ```bash
-echo "$KUBECONFIG"
+printf 'export KUBECONFIG=%q NS=%q AWS_REGION=%q\n' "$KUBECONFIG" "$NS" "${AWS_REGION:-$REGION}"
+if [[ -n ${AWS_PROFILE:-} ]]; then
+  printf 'export AWS_PROFILE=%q\n' "$AWS_PROFILE"
+else
+  echo 'unset AWS_PROFILE'
+fi
 ```
 
-Open **terminal B** on the same management host. Enter the printed path when prompted. Verify the context before starting the UE.
+Open **terminal B** on the same host as A, using the same Linux account. Paste the two printed lines. If your lab uses an instance role, continue with that role. Verify the lab context and the three workers before starting the UE.
 
 ```bash
-read -rp 'Lab kubeconfig path: ' KUBECONFIG
-export KUBECONFIG NS=free5gc
 kubectl config current-context
+kubectl get nodes -L lab-site
 ```
 
 ```bash
@@ -59,7 +64,7 @@ kubectl -n "$NS" exec -it deploy/fru-freeranue-ue -c ue -- \
   ./free-ran-ue ue -c ./config/ue.yaml -n 1
 ```
 
-Keep this command running. Watch for `UE Registration finished`, `PDU session establishment complete`, and `PDU session UE IP`. If registration fails, check the subscriber identity and OPc. If only session creation fails, compare the slice and DNN with the SMF configuration and verify N4 association.
+Keep this command running. Confirm all three messages — `UE Registration finished`, `PDU session establishment complete`, and `PDU session UE IP`. The IP may appear before the session completion message. If registration fails, check the subscriber identity and OPc. If only session creation fails, compare the slice and DNN with the SMF configuration and verify N4 association.
 
 ## 4. Identify the two addresses
 

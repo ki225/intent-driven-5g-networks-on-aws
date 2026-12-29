@@ -27,5 +27,15 @@ free5gc-smf:
       lab-site: central
 free5gc-upf:
   upf:
+    # The chart's v4.3.0 UPF rejects the worker's gtp5g 0.10.3.
+    image:
+      tag: "v4.3.1@sha256:32c5a318172d9844a2e98e478e230b69313d9d547ed9b176c40876211af6a7b0"
+    configuration:
+      # Use the VPC CNI interface instead of the chart's Calico CIDR.
+      dnnList:
+        - dnn: internet
+          cidr: 10.60.0.0/16
+          natifname: eth0
+          ipForwardEnable: true
     nodeSelector:
       lab-site: central

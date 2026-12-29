@@ -50,6 +50,21 @@ variable "ami_id" {
   type = string
 }
 
+variable "build_gtp5g" {
+  description = "Compile gtp5g on first boot of each stock EKS-optimized AL2023 worker."
+  type        = bool
+  default     = false
+}
+
+locals {
+  worker_bootstrap = <<-SCRIPT
+    --LAB
+    Content-Type: text/x-shellscript; charset="us-ascii"
+
+    ${replace(file("${path.module}/worker.sh"), "\r\n", "\n")}
+  SCRIPT
+}
+
 variable "instance_type" {
   type    = string
   default = "m6i.xlarge"
@@ -101,7 +116,7 @@ resource "aws_launch_template" "worker" {
     http_tokens = "required"
   }
 
-  # A custom AL2023 AMI needs its own nodeadm configuration.
+  # Supplying an explicit AMI ID requires our own nodeadm configuration.
   user_data = base64encode(<<-MIME
     MIME-Version: 1.0
     Content-Type: multipart/mixed; boundary="LAB"
@@ -122,7 +137,7 @@ resource "aws_launch_template" "worker" {
         config:
           allowedUnsafeSysctls:
             - net.ipv4.ip_forward
-    --LAB--
+    ${var.build_gtp5g ? local.worker_bootstrap : ""}--LAB--
   MIME
   )
 }

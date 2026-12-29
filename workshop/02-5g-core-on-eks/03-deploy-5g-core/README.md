@@ -37,12 +37,28 @@ helm template free5gc-helm "$CHARTS/charts/free5gc" "${core_args[@]}" > "$RUN/co
 grep -E 'lab-site:|image:|kind: PersistentVolume' "$RUN/core.yaml"
 ```
 
-Review the images and placement. Expect central selectors and no PersistentVolume. Chart revisions pin templates. Some images use mutable tags, so record the actual image IDs for each experiment.
+Review the images and placement. Expect central selectors on the first run and no PersistentVolume. Find `free5gc/upf:v4.3.1@sha256:` in the rendered images. The chart default, v4.3.0, rejects gtp5g 0.10.3. The lab pins the UPF by digest because [v4.3.1 supports this module version](https://github.com/free5gc/go-upf/blob/fb1ea55b54fc9114956ecd203dd13b9a0495c589/internal/forwarder/gtp5g.go). Some other images use mutable tags, so record the actual image IDs for each experiment.
+
+The upstream chart selects the UPF's outgoing interface by looking for a Calico address in `192.168.0.0/16`. Here the Amazon VPC CNI assigns a VPC address to `eth0`. The lab sets `natifname: eth0` for the `internet` data network so the UPF can translate traffic from the UE pool (`10.60.0.0/16`) on the correct interface.
 
 ## 3. Install and check service discovery
 
+To monitor startup, first [prepare terminal B](../05-ran-connectivity/README.md#3-start-one-camera-ue) through the node check only. Leave the UE for chapter 05. Start the install in **terminal A**. Helm waits up to 12 minutes for the release.
+
 ```bash
 helm install free5gc-helm "$CHARTS/charts/free5gc" "${core_args[@]}" --wait --timeout 12m
+```
+
+While Helm waits, check the UPF in **terminal B**. If the container restarted, append `--previous` to the log command to inspect the failed attempt. For a `version mismatch`, compare the rendered image above with the running Pod's image and the worker's gtp5g version.
+
+```bash
+kubectl -n "$NS" get pods -o wide
+kubectl -n "$NS" logs deploy/free5gc-helm-free5gc-upf-upf -c upf --tail=50
+```
+
+After the install completes, return to **terminal A** to verify the release.
+
+```bash
 helm list -n "$NS"
 kubectl -n "$NS" get deployments,statefulsets,pods -o wide
 kubectl -n "$NS" get svc free5gc-helm-free5gc-amf-amf-n2 free5gc-helm-free5gc-upf-upf-service webui-service
@@ -50,14 +66,36 @@ kubectl -n "$NS" get endpointslices -l kubernetes.io/service-name=free5gc-helm-f
 kubectl -n "$NS" logs deploy/free5gc-helm-free5gc-smf-smf -c smf | grep -E 'UPF|PFCP'
 ```
 
-Find the UPF Pod IP. The headless UPF Service should list this address as an endpoint. Compare it with the address resolved by the SMF wrapper. Look for successful PFCP association before connecting the gNB. The AMF N2 Service should show `38412/SCTP`.
+Check that the UPF Pod is Ready. The headless UPF Service should list the Pod IP as an endpoint. Compare it with the address resolved by the SMF wrapper and confirm a successful PFCP association before connecting the gNB. The AMF N2 Service should show `38412/SCTP`.
 
 | Symptom | What to check |
 | --- | --- |
+| The API connection drops during installation | Restore the [chapter 01 relay](../01-eks-cluster/README.md#4-verify-the-cluster) if you use one. Confirm `kubectl get nodes` succeeds, then run `helm status free5gc-helm -n "$NS"`. For a deployed release, resume the checks after `helm install`. For a pending or failed release, inspect events before taking action. Retry installation only if Helm confirms the release is absent. |
 | Helm times out | Inspect `kubectl -n "$NS" get events --sort-by=.lastTimestamp` and describe the first failing Pod. Check registry access, available CPU, memory, and site labels. |
 | UPF fails to start | Check the UPF logs, gtp5g kernel compatibility, and admission of the forwarding sysctl. |
+| `Forwarder started` followed by `natIfCIDR` errors | The UPF can start its forwarder before it checks the outgoing interface. Verify that the rendered UPF configuration uses `natifname: eth0` for `internet`. |
 | SMF reports a placeholder | Wait for the UPF endpoint and working DNS. Before creating sessions, run `kubectl -n "$NS" rollout restart deploy/free5gc-helm-free5gc-smf-smf` and recheck the logs. |
 
-**Checkpoint** — Record the UPF Pod name, IP, and node. Verify the SMF resolved the same IP. A successful Helm install alone cannot establish a camera session.
+### Retry a failed first install
+
+For a self-paced lab, wait for the original Helm command to finish and confirm no other Helm operation is active. In terminal A, check the target and release state.
+
+```bash
+kubectl config current-context
+echo "$NS"
+helm status free5gc-helm -n "$NS"
+```
+
+Continue only if this is your dedicated lab, the release status is `failed`, and you have no subscribers or active sessions to preserve. Save the error logs first. Removing the release also removes its temporary database.
+
+```bash
+helm uninstall free5gc-helm -n "$NS" --wait
+helm list -a -n "$NS"
+kubectl -n "$NS" get pods
+```
+
+Confirm that the release and its Pods are gone. Correct the cause, then repeat [step 2](#2-inspect-the-release) to render and inspect a fresh manifest before repeating step 3. Keep the existing namespace and chart checkout.
+
+**Checkpoint** — Record the Ready UPF Pod's name, IP, and node. Verify that the SMF resolved that IP and completed PFCP association. `Forwarder started` alone cannot confirm either result.
 
 [← Previous](../02-networking/README.md) · [Next · Configure distributed network functions →](../04-distributed-network-functions/README.md)

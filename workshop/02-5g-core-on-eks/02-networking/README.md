@@ -33,15 +33,35 @@ Keep all endpoints private. N6 names the data network side of the UPF. Its appli
 
 ## 3. Verify the worker image
 
-Use your lab's administrative session on **each worker**, or ask the event operator for the image check results. Run these read-only commands on the worker, outside the management shell.
+For the **self-paced stack**, map each site to its EC2 instance in terminal A. The final part of each provider ID is the worker instance ID.
+
+```bash
+kubectl get nodes -o custom-columns='SITE:.metadata.labels.lab-site,PROVIDER:.spec.providerID'
+```
+
+Open a Session Manager shell for **each worker**, one at a time. Leave the relay running. Enter the worker ID at the prompt.
+
+```bash
+{
+  read -rp 'Worker instance ID: ' WORKER_ID
+  aws ssm start-session --region "$REGION" --target "${WORKER_ID:?}"
+}
+```
+
+On the worker, run `sudo cloud-init status --wait` and look for `5G worker ready` in `sudo tail -n 50 /var/log/cloud-init-output.log`. A Ready Kubernetes node can still have a failed module installation.
+
+With a **prepared image**, use the administrative session for each worker or ask the event operator for the image check results. On either path, run these read-only commands on the worker, outside the management shell.
 
 ```bash
 uname -r
 ls -d /sys/module/gtp5g /sys/module/sctp
 test -c /dev/net/tun && echo "TUN device present"
+test -r /proc/sys/net/netfilter/nf_conntrack_sctp_timeout_established && echo "SCTP tracking available"
 ```
 
-Check for both modules and the TUN device. A module built for a different kernel can fail to load. Correct the lab image and replace affected workers before continuing. The UPF also needs `net.ipv4.ip_forward` in its Pod. The lab launch template allows this specific [namespaced sysctl](https://kubernetes.io/docs/tasks/administer-cluster/sysctl-cluster/). Check that your isolated cluster admits the chart's network capabilities and privileged simulator Pods.
+Record the kernel version and confirm both module paths, the TUN device, and SCTP connection tracking. Run `exit` to return to terminal A and repeat for the other two sites. If a check fails, inspect the first build or module error in the cloud-init log. Correct the lab image or setup script and replace affected workers before continuing.
+
+The UPF also needs `net.ipv4.ip_forward` in its Pod. The lab launch template allows this specific [namespaced sysctl](https://kubernetes.io/docs/tasks/administer-cluster/sysctl-cluster/). Check that your isolated cluster admits the chart's network capabilities and privileged simulator Pods.
 
 ## 4. Decide when to use Multus
 

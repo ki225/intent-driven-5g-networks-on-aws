@@ -6,7 +6,17 @@ The city plans to add cameras. Before changing a 5G network function, observe wh
 
 ## 1. Observe resource use
 
-Keep terminal A open from chapter 06. Collect a separate idle snapshot. For a sample under load, run `measure_camera load` in terminal A and run the metrics block below in a third shell during the stream. Use the lab kubeconfig, namespace, and the same `RUN` path there. Each sample gets its own directory. Metrics Server reports recent consumption over a window.
+Keep terminal A open from chapter 06 and the UE running in B. Open **terminal C** on the same host for metrics. If you use the self-paced stack, leave the API relay running in its own terminal.
+
+Use the [chapter 05 shell setup](../05-ran-connectivity/README.md#3-start-one-camera-ue) to copy the kubeconfig path, namespace, AWS Region, and profile settings from A to C. Stop after checking the context and nodes. In **terminal A**, print the current run directory setting.
+
+```bash
+printf 'export RUN=%q\n' "${RUN:?}"
+```
+
+Paste the printed line into **terminal C**. Confirm that `test -d "$RUN" && echo "Run directory found"` succeeds. Repeat this setup for Run B because it uses a fresh directory.
+
+Run the metrics block below in C once while idle. Start `measure_camera load` in terminal A, then repeat the block in C during the stream. Each sample gets its own directory. Metrics Server reports recent consumption over a window.
 
 ```bash
 METRICS=$(mktemp -d "${RUN:?}/metrics.XXXXXX")
@@ -73,6 +83,7 @@ Compare `old.txt` and `new.txt` in `$RECOVERY`. The UID must change even if the 
 
 | Where the trial stopped | How to retry |
 | --- | --- |
+| The API relay disconnected | Keep the incomplete logs. Restart the [chapter 01 relay](../01-eks-cluster/README.md#4-verify-the-cluster), verify `kubectl get nodes`, and check that the UE in B and the UPF are still running. Restore the [chapter 06 baseline](../06-city-traffic/README.md) and repeat the interrupted measurement. For a timed trial, start a fresh `check_recovery`. A lost management connection leaves the service outcome inconclusive. |
 | Deletion, readiness, or mapping failed | Stop this trial. Wait for one Ready receiver with no terminating Pod. Check the UE and UPF as in [chapter 06](../06-city-traffic/README.md). Run `check_recovery` again to look up the current Pod, clear any saved mapping, and bind its IP before timing a **new** deletion. |
 | Only the stream failed or missed its target | If the new UID and mapping are still valid, run `measure_camera recovery "$RECOVERY"`. This creates a fresh sample under the same trial and preserves its start time. |
 | UE or UPF changed | Follow the corresponding recovery procedure in chapter 06. Verify a fresh baseline before starting another trial. |
