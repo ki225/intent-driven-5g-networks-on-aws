@@ -1,4 +1,4 @@
-[Workshop 3 home](../README.md) · 08 · 15 min
+[Workshop 3 home](../README.md) · 08 · 10 min
 
 # Verify intent fulfillment
 
@@ -15,7 +15,7 @@ For `KEEP`, verify within two hours of baseline collection. If the baseline expi
 
 | Evidence | Status |
 | --- | --- |
-| Planner escalated an unsupported request | `ESCALATED` |
+| Planner escalated instead of testing | `ESCALATED` |
 | Operator declined the proposal | `REJECTED` |
 | Approved test has no valid result | `INCONCLUSIVE` |
 | Valid baseline selected by `KEEP`, or an approved result meets both targets | `SATISFIED` |

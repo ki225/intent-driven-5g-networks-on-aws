@@ -29,6 +29,8 @@ flowchart TD
 
 The model extracts fields from the request and proposes an action from the measured gaps. A local Python program independently computes the permitted action and checks the proposal. The model receives no cluster access. You approve a specific test in the terminal. Once you have a report, the process ends. Continuous monitoring, automatic retries, and rollback are outside this workshop.
 
+The traffic path is UE → gNB → N3 → UPF → N6 → Data Network. The UE can use it because it has registered and then established a PDU Session, which are separate procedures. The workshop home lists the [3GPP references and accuracy limits](../README.md#3gpp-background-and-accuracy-limits).
+
 ## 2. Decide what the baseline means
 
 [Workshop 2](../../02-5g-core-on-eks/06-city-traffic/README.md) sends 1.2 Mbit/s from a simulated camera. Suppose the control center receives 1.19 Mbit/s. Can you conclude that the UPF cannot deliver 5 Mbit/s?

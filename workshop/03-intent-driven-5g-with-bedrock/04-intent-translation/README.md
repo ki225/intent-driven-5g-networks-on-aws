@@ -1,4 +1,4 @@
-[Workshop 3 home](../README.md) · 04 · 20 min
+[Workshop 3 home](../README.md) · 04 · 10 min
 
 # Translate natural language into network intents
 

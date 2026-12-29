@@ -1,4 +1,4 @@
-[Workshop 3 home](../README.md) · 07 · 20 min
+[Workshop 3 home](../README.md) · 07 · 10 min
 
 # Execute network actions
 

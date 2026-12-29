@@ -1,4 +1,4 @@
-[Workshop 3 home](../README.md) · 05 · 15 min
+[Workshop 3 home](../README.md) · 05 · 10 min
 
 # Analyze the current network state
 

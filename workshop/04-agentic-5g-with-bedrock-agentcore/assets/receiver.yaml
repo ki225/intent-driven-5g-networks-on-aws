@@ -1,0 +1,55 @@
+# Lab receiver: two iperf3 servers behind one shared 8 Mbit/s Linux policer.
+# The policer lives in this Pod's network namespace and disappears with the Pod.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: w4-receiver
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: w4-receiver
+  template:
+    metadata:
+      labels:
+        app: w4-receiver
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        lab-site: edge-b
+      initContainers:
+        - name: policer
+          image: nicolaka/netshoot:v0.13
+          command:
+            - sh
+            - -ec
+            - |
+              tc qdisc add dev eth0 handle ffff: ingress
+              tc filter add dev eth0 parent ffff: protocol ip prio 4004 u32 \
+                match ip protocol 17 0xff \
+                police rate 8mbit burst 64k mtu 64kb drop flowid :1
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["NET_ADMIN"]
+      containers:
+        - name: ambulance
+          image: nicolaka/netshoot:v0.13
+          command: ["iperf3", "-s", "-p", "5201", "--forceflush"]
+          securityContext: &unprivileged
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+        - name: festival
+          image: nicolaka/netshoot:v0.13
+          command: ["iperf3", "-s", "-p", "5202", "--forceflush"]
+          securityContext: *unprivileged
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}

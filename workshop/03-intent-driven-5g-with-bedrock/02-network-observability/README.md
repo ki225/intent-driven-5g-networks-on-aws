@@ -1,4 +1,4 @@
-[Workshop 3 home](../README.md) · 02 · 20 min
+[Workshop 3 home](../README.md) · 02 · 15 min
 
 # Enable 5G network observability
 

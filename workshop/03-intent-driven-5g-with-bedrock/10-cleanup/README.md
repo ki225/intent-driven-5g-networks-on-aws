@@ -42,12 +42,16 @@ The CLI publishes only when you run `lab publish`. There is no recurring job or 
 
 ## 4. Release the 5G environment
 
-Wait for any active 30-second test to finish. Stop the UE in terminal B. If you created the EKS lab, return to your repository and follow [Workshop 2 cleanup](../../02-5g-core-on-eks/09-cleanup/README.md) with its original `TF`, `KUBECONFIG`, and namespace. For a hosted event, follow the organizer's instructions. Removing the results table leaves the cluster and its workers running.
+If you are proceeding directly to the live [Workshop 4 lab](../../04-agentic-5g-with-bedrock-agentcore/assets/NETWORK.md), keep the dedicated cluster and UE running, and complete cluster cleanup after that lab. Otherwise, wait for any active 30-second test to finish. Stop the UE in terminal B. If you created the EKS lab, return to your repository and follow [Workshop 2 cleanup](../../02-5g-core-on-eks/09-cleanup/README.md) with its original `TF`, `KUBECONFIG`, and namespace. For a hosted event, follow the organizer's instructions. Removing the results table leaves the cluster and its workers running.
 
 ```bash
 cd "$WS3/../.."
 ```
 
 **Checkpoint** — Account for the results table, any lab-only grants, and the EKS workers. You have translated one request, examined a plan, and reported what the receiver actually measured.
+
+## Next workshop
+
+Continue with [Workshop 4 · Agentic 5G with Bedrock AgentCore](../../04-agentic-5g-with-bedrock-agentcore/README.md). Check its prerequisites before you release an environment you plan to reuse, since a running cluster keeps incurring charges. You will take new measurements there.
 
 [← Previous](../09-smart-city-scenarios/README.md) · [Return to all workshops](../../README.md)

@@ -31,5 +31,18 @@
     },
     "max_mean_rtt_ms": 20,
     "offered_kbps": 9600
+  },
+  "contention": {
+    "request": "During a crowded downtown incident, ambulance video needs at least 5 Mbps of uplink. Check the sample taken at full test load.",
+    "intent": {
+      "scenario": "contention",
+      "location": "downtown",
+      "service": "emergency_video",
+      "min_uplink_mbps": 5
+    },
+    "max_mean_rtt_ms": 30,
+    "offered_kbps": 6000,
+    "baseline_kbps": 6000,
+    "replay_baseline": [2.8, 12, 53.3, 2.1]
   }
 }
