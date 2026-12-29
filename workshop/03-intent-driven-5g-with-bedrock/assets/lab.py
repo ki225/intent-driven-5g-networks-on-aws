@@ -50,6 +50,7 @@ def live_settings():
 
 def initialize(scenario, live):
     require(not any(Path.cwd().iterdir()), "Use a new empty directory")
+    require(not (live and "replay_baseline" in SCENARIOS[scenario]), "This case is offline only")
     config = live_settings() if live else {}
     save("case", dict(id=uuid.uuid4().hex[:12], scenario=scenario,
                       mode="live" if live else "offline", settings=config))
@@ -116,7 +117,7 @@ def make_plan(case, profile, intent, baseline):
         action, reason = "KEEP", "The baseline already meets both objectives."
     elif target > CAP_KBPS:
         action, reason = "ESCALATE", "The requested test exceeds the rate cap."
-    elif gap["rtt_excess_ms"] > 0 or target <= BASELINE:
+    elif gap["rtt_excess_ms"] > 0 or target <= baseline["offered_kbps"]:
         action, reason = "ESCALATE", "Increasing the offered rate cannot address this gap."
     else:
         action, reason = "TEST", "The baseline sender offered less than the requested rate."
@@ -150,7 +151,9 @@ def propose(case, plan, gap):
 
 def sample(case, state, rate, phase):
     if case["mode"] == "offline":
-        values = (1.19, 12, 0.8, 0.34) if phase == "baseline" else (5.72, 17, 4.7, 0.56)
+        profile = SCENARIOS[case["scenario"]]
+        values = (profile.get("replay_baseline", (1.19, 12, 0.8, 0.34)) if phase == "baseline"
+                  else (5.72, 17, 4.7, 0.56))
         result = dict(zip(("receiver_mbps", "mean_rtt_ms", "loss_pct", "jitter_ms"), values))
         result["peer"] = "simulated"
     else:
@@ -184,7 +187,11 @@ def observe(case):
     else:
         state = {"camera": "simulated", "receiver": "simulated"}
     save("topology", state)
-    save("baseline", sample(case, state, BASELINE, "baseline"))
+    save("baseline", sample(case, state, baseline_kbps(case), "baseline"))
+
+
+def baseline_kbps(case):
+    return SCENARIOS[case["scenario"]].get("baseline_kbps", BASELINE)
 
 
 def check_freshness(baseline, now):
@@ -285,13 +292,14 @@ def main():
     case = read("case")
     require(case["mode"] in ("offline", "live"), "Unknown case mode")
     if case["mode"] == "live":
+        require("replay_baseline" not in SCENARIOS[case["scenario"]], "This case is offline only")
         require(live_settings() == case["settings"], "AWS or lab settings changed")
     profile = SCENARIOS[case["scenario"]]
     if args.op == "observe":
         return observe(case)
     if args.op == "translate":
         return translate(case, profile)
-    baseline = checked_sample(case, "baseline", BASELINE)
+    baseline = checked_sample(case, "baseline", baseline_kbps(case))
     if args.op == "publish" and args.phase == "baseline":
         check_freshness(baseline, int(time.time()))
         return publish(case, "baseline", baseline)

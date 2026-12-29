@@ -65,6 +65,31 @@ class Cases(unittest.TestCase):
         self.run_step("verify")
         self.assertEqual(lab.read("report")["status"], "ESCALATED")
 
+    def test_contention_escalates_without_second_test(self):
+        plan = self.prepare("contention")
+        self.assertEqual(plan["action"], "ESCALATE")
+        self.assertEqual(plan["baseline"]["offered_kbps"], 6000)
+        self.assertEqual(plan["baseline"]["receiver_mbps"], 2.8)
+        with self.assertRaises(ValueError):
+            self.run_step("execute")
+        self.run_step("verify")
+        self.assertEqual(lab.read("report")["status"], "ESCALATED")
+        self.assertFalse(Path("after.json").exists())
+
+    def test_contention_is_offline_only(self):
+        with patch("lab.live_settings") as settings, self.assertRaisesRegex(ValueError, "offline only"):
+            self.run_step("init", "contention", "--live")
+        settings.assert_not_called()
+        self.assertFalse(Path("case.json").exists())
+
+    def test_offline_fixture_cannot_be_promoted_to_live(self):
+        self.run_step("init", "contention")
+        case = lab.read("case")
+        Path("case.json").write_text(json.dumps({**case, "mode": "live"}))
+        with patch("lab.live_settings") as settings, self.assertRaisesRegex(ValueError, "offline only"):
+            self.run_step("observe")
+        settings.assert_not_called()
+
     def test_model_cannot_override_escalation(self):
         plan = {"action": "ESCALATE", "proposed_kbps": 9600}
         with patch("lab.converse", return_value={"action": "TEST", "proposed_kbps": 9600}):

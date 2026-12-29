@@ -1,4 +1,4 @@
-[Workshop 3 home](../README.md) · 06 · 20 min
+[Workshop 3 home](../README.md) · 06 · 10 min
 
 # Generate and validate an action plan
 
@@ -32,6 +32,8 @@ In `plan.json` find `case_id`, `mode`, `action`, `reason`, `proposed_kbps`, `cap
 | A higher, permitted load can test the unmet rate | `TEST` | Review the proposal in chapter 07 |
 
 Only `TEST` has a nonzero duration. A requested rate in an escalated plan describes a proposal that the executor will refuse.
+
+"The same load" means the load the baseline sender offered, not the rate the receiver got. The planner does not examine loss, so review the baseline loss yourself before you approve a test. [Chapter 09](../09-smart-city-scenarios/README.md) shows a case where the sender already offered the full 6,000 Kbit/s.
 
 ## 2. Review the accident plan
 

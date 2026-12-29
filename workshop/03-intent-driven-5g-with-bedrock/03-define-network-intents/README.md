@@ -1,4 +1,4 @@
-[Workshop 3 home](../README.md) · 03 · 15 min
+[Workshop 3 home](../README.md) · 03 · 5 min
 
 # Define network intents
 

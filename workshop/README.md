@@ -20,8 +20,16 @@ Place the 5G core, free-ran-ue base station and camera, and receiver across thre
 
 ## [Workshop 3 · Build an intent-driven 5G network with Amazon Bedrock](03-intent-driven-5g-with-bedrock/README.md)
 
-**180 minutes** · Bash and Python 3.10+ · Offline replay or a running Workshop 2 environment
+**120 minutes** · Bash and Python 3.10+ · Offline replay or a running Workshop 2 environment
 
-Can an ambulance send video at 5 Mbit/s? Translate the request with Amazon Bedrock, compare receiver measurements with local policy, and decide whether to approve a single traffic test. Inspect CloudWatch metrics and store the outcome in DynamoDB on the AWS path. Compare three city scenarios in offline replay.
+Can an ambulance send video at 5 Mbit/s? Translate the request with Amazon Bedrock, compare receiver measurements with local policy, and decide whether to approve a single traffic test. Inspect CloudWatch metrics and store the outcome in DynamoDB on the AWS path. Compare four city scenarios in offline replay.
 
 [Follow the request →](03-intent-driven-5g-with-bedrock/00-introduction/README.md) · [Choose a path](03-intent-driven-5g-with-bedrock/01-environment-setup/README.md) · [Clean up](03-intent-driven-5g-with-bedrock/10-cleanup/README.md)
+
+## [Workshop 4 · Build an agentic 5G control loop with Amazon Bedrock AgentCore](04-agentic-5g-with-bedrock-agentcore/README.md)
+
+**180 minutes** · Python 3.10+ for offline replay · Dedicated Workshop 2 environment and AgentCore for live runs
+
+Can an ambulance receive 5 Mbit/s while the festival stream keeps at least 1 Mbit/s? Compare two simultaneous uplinks, inspect the service, RAN and core proposals, and verify when the controller keeps, reverses or declines a change. The lab limits a Linux interface and leaves 5G QoS policy unchanged.
+
+[Start the lab](04-agentic-5g-with-bedrock-agentcore/README.md) · [Network setup](04-agentic-5g-with-bedrock-agentcore/assets/NETWORK.md) · [AgentCore setup](04-agentic-5g-with-bedrock-agentcore/assets/CLOUD.md) · [Cleanup](04-agentic-5g-with-bedrock-agentcore/README.md#12-clean-up-5-min)
