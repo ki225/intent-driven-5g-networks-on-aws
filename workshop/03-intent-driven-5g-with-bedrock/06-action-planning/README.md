@@ -26,7 +26,7 @@ In `plan.json` find `case_id`, `mode`, `action`, `reason`, `proposed_kbps`, `cap
 
 | Condition | Action | Operator response |
 | --- | --- | --- |
-| Both objectives already pass | `KEEP` | Reuse the baseline and continue to chapter 08 |
+| Both objectives already pass | `KEEP` | Continue to chapter 08 and verify within two hours of baseline collection |
 | Proposed load exceeds 6,000 Kbit/s | `ESCALATE` | Record the limit and continue to chapter 08 |
 | RTT exceeds policy or the same load already fell short | `ESCALATE` | Investigate the path before another test |
 | A higher, permitted load can test the unmet rate | `TEST` | Review the proposal in chapter 07 |

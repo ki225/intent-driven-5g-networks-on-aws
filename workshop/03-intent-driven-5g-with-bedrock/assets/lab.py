@@ -187,6 +187,11 @@ def observe(case):
     save("baseline", sample(case, state, BASELINE, "baseline"))
 
 
+def check_freshness(baseline, now):
+    require(0 <= now - baseline["time"] <= MAX_BASELINE_AGE,
+            "Baseline expired. Start a new case.")
+
+
 def execute(case, plan):
     require(not Path("decision.json").exists(), "This case is closed for execution")
     require(not Path("after.json").exists(), "Unexpected result. Start a fresh case.")
@@ -201,8 +206,7 @@ def execute(case, plan):
         save("decision", {"case_id": case["id"], "status": "REJECTED"})
         return
     approved = int(time.time())
-    age = approved - plan["baseline"]["time"]
-    require(0 <= age <= MAX_BASELINE_AGE, "Baseline expired. Start a new case.")
+    check_freshness(plan["baseline"], approved)
     save("decision", {"case_id": case["id"], "status": "APPROVED", "time": approved})
     save("after", sample(case, state, plan["proposed_kbps"], "after"))
 
@@ -289,6 +293,7 @@ def main():
         return translate(case, profile)
     baseline = checked_sample(case, "baseline", BASELINE)
     if args.op == "publish" and args.phase == "baseline":
+        check_freshness(baseline, int(time.time()))
         return publish(case, "baseline", baseline)
 
     translation = read("translation")
@@ -307,6 +312,8 @@ def main():
         return execute(case, plan)
     report = build_report(case, plan)
     if args.op == "verify":
+        if plan["action"] == "KEEP":
+            check_freshness(baseline, int(time.time()))
         return save("report", report)
     require(read("report") == report, "Report differs from the current evidence")
     if args.op == "publish":

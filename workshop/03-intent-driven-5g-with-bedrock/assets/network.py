@@ -22,10 +22,16 @@ def require(ok, reason):
 
 
 def kubectl(context, *args, output=None):
-    result = subprocess.run(
-        ["kubectl", "--context", context, "-n", "free5gc", *args],
-        text=True, stdout=subprocess.PIPE, timeout=90,
-    )
+    try:
+        result = subprocess.run(
+            ["kubectl", "--context", context, "-n", "free5gc", *args],
+            text=True, stdout=subprocess.PIPE, timeout=90,
+        )
+    except subprocess.TimeoutExpired as exc:
+        if output and exc.stdout:
+            partial = exc.stdout
+            Path(output).write_bytes(partial if isinstance(partial, bytes) else partial.encode())
+        raise
     if output:
         Path(output).write_text(result.stdout, encoding="utf-8")
     result.check_returncode()

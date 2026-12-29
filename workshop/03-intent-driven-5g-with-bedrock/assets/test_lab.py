@@ -81,23 +81,46 @@ class Cases(unittest.TestCase):
         self.run_step("verify")
         self.assertEqual(lab.read("report")["status"], "UNSATISFIED")
 
-    def prepare_live(self):
+    def prepare_live(self, scenario="accident"):
         settings = dict(region="test", context="lab", model="mock", table="reports")
         env = patch("lab.live_settings", return_value=settings)
         env.start()
         self.addCleanup(env.stop)
-        self.run_step("init", "accident", "--live")
+        self.run_step("init", scenario, "--live")
         case = lab.read("case")
         state = {"upf": {"ip": "10.0.0.8"}}
         baseline = dict(receiver_mbps=1.19, mean_rtt_ms=12, loss_pct=0,
                         jitter_ms=0.1, peer=state["upf"]["ip"])
-        choices = [lab.SCENARIOS["accident"]["intent"], {"action": "TEST", "proposed_kbps": 6000}]
+        proposal = ({"action": "KEEP", "proposed_kbps": 1200} if scenario == "festival"
+                    else {"action": "TEST", "proposed_kbps": 6000})
+        choices = [lab.SCENARIOS[scenario]["intent"], proposal]
         with patch("lab.snapshot", return_value=state), \
                 patch("lab.measure", side_effect=[baseline, {**baseline, "receiver_mbps": 5.7}]), \
                 patch("lab.converse", side_effect=choices), \
                 patch("builtins.input", side_effect=["BASELINE", "APPROVE " + case["id"]]):
-            for step in ("observe", "translate", "analyze", "plan", "execute"):
+            for step in ("observe", "translate", "analyze", "plan"):
                 self.run_step(step)
+            if scenario == "accident":
+                self.run_step("execute")
+
+    def test_expired_keep_and_baseline_publication(self):
+        self.prepare_live("festival")
+        deadline = lab.read("baseline")["time"] + lab.MAX_BASELINE_AGE
+        with patch("lab.time.time", return_value=deadline + 1), patch("lab.aws") as aws:
+            for cmd in (("verify",), ("publish", "baseline")):
+                with self.assertRaisesRegex(ValueError, "Baseline expired"):
+                    self.run_step(*cmd)
+            aws.assert_not_called()
+            self.assertFalse(Path("report.json").exists())
+
+    def test_keep_at_deadline_can_be_archived_later(self):
+        self.prepare_live("festival")
+        deadline = lab.read("baseline")["time"] + lab.MAX_BASELINE_AGE
+        with patch("lab.time.time", return_value=deadline):
+            self.run_step("verify")
+        with patch("lab.time.time", return_value=deadline + 1), patch("lab.aws") as aws:
+            self.run_step("archive")
+            self.assertEqual(aws.call_args.args[2], "put-item")
 
     def test_live_report_and_publication(self):
         self.prepare_live()
@@ -184,6 +207,14 @@ class Cases(unittest.TestCase):
             network.measure("test", state, 1200, "baseline")
         self.assertEqual(Path("baseline-iperf.json").read_text(), error)
         self.assertFalse(Path("baseline.json").exists())
+
+    def test_probe_timeout_retains_partial_output(self):
+        partial = b'{"start":'
+        error = subprocess.TimeoutExpired(["kubectl"], 90, output=partial)
+        with patch("subprocess.run", side_effect=error), self.assertRaises(subprocess.TimeoutExpired):
+            network.ue("test", "camera", "iperf3", output="after-iperf.json")
+        self.assertEqual(Path("after-iperf.json").read_bytes(), partial)
+        self.assertFalse(Path("after.json").exists())
 
     def test_workshop_setup_and_navigation(self):
         workshop = Path(__file__).resolve().parents[1]

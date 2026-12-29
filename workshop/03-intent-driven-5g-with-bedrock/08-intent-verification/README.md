@@ -11,7 +11,7 @@ lab verify
 cat report.json
 ```
 
-Use the first matching outcome below.
+For `KEEP`, verify within two hours of baseline collection. If the baseline expires, start a new case. You can still archive a report that you verified on time. Use the first matching outcome below.
 
 | Evidence | Status |
 | --- | --- |
