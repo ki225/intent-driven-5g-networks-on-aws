@@ -103,6 +103,16 @@ class Cases(unittest.TestCase):
             if scenario == "accident":
                 self.run_step("execute")
 
+    def test_expired_baseline_blocks_approval(self):
+        plan = self.prepare()
+        expired = plan["baseline"]["time"] + lab.MAX_BASELINE_AGE + 1
+        with patch("lab.time.time", return_value=expired), patch("lab.sample") as send, \
+                patch("builtins.input", return_value="APPROVE " + plan["case_id"]):
+            with self.assertRaisesRegex(ValueError, "Baseline expired"):
+                self.run_step("execute")
+            send.assert_not_called()
+        self.assertFalse(Path("decision.json").exists())
+
     def test_expired_keep_and_baseline_publication(self):
         self.prepare_live("festival")
         deadline = lab.read("baseline")["time"] + lab.MAX_BASELINE_AGE
@@ -223,6 +233,8 @@ class Cases(unittest.TestCase):
             self.assertIn(f"export {variable}=", setup)
         self.assertIn("auth can-i create pods --subresource=exec", setup)
         self.assertNotIn("auth can-i create pods/exec", setup)
+        for resource in ("pods.metrics.k8s.io", "deployments.apps", "pods/log"):
+            self.assertIn(resource, setup)
         root = workshop.parents[1]
         index = (root / "README.md").read_text(encoding="utf-8")
         for link in ("docs/architecture/5gcityverse-aws.png", f"workshop/{workshop.name}/README.md",
