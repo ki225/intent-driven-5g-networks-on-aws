@@ -11,12 +11,16 @@ Turn that request into a measurable service objective. Use Amazon Bedrock to ext
 | Path | What you need | What runs |
 | --- | --- | --- |
 | Offline replay | Bash and Python 3.10+ | The same local validation, approval prompt, and verification with a prepared translation and a local proposal. All replay measurements are fictional. |
-| AWS lab | A dedicated [Workshop 2](../02-5g-core-on-eks/README.md) environment through chapter 06, AWS CLI v2, kubectl, and a regional model | Two Bedrock Converse calls, a free-ran-ue uplink on EKS, CloudWatch custom metrics, and a DynamoDB report. |
+| AWS lab | AWS CLI v2, kubectl, a regional model, and a dedicated [Workshop 2](../02-5g-core-on-eks/README.md) environment through chapter 06 | One Bedrock Converse readiness check, two calls per live case, a free-ran-ue uplink on EKS, CloudWatch custom metrics, and a DynamoDB report. |
 
-Start with the replay if the EKS environment is unavailable. The 120-minute estimate covers one accident case plus the chapter 09 replays. It excludes creating the Workshop 2 cluster and the optional live comparison. The AWS path uses its existing free5GC, free-ran-ue gNB and UE, and receiver over the primary VPC CNI. No Multus installation is required.
+Start with the replay if the EKS environment is unavailable. For a new AWS lab, [check the model](01-environment-setup/README.md) before provisioning EKS. The 120-minute estimate covers one accident case plus the chapter 09 replays. It excludes creating the Workshop 2 cluster and the optional live comparison. The AWS path reuses free5GC, the free-ran-ue gNB and UE, and the receiver over the primary VPC CNI. No Multus installation is required.
 
 > [!IMPORTANT]
-> This workshop sends short lab streams of 30 seconds. It cannot reserve bandwidth, change subscriber QoS, or guarantee emergency service. Use a private test environment and synthetic data only. The AWS path requires live validation. The sample results below come from offline replay.
+> This workshop sends short lab streams of 30 seconds. It cannot reserve bandwidth, change subscriber QoS, or guarantee emergency service. Use a private test environment and synthetic data only.
+
+**Live validation (2026-12-29 UTC)** — We ran each of three cases once with one UE on EKS 1.35 and regional Amazon Nova Pro in `us-east-1`. The accident case selected `TEST`. The receiver measured 1.20 and 6.00 Mbit/s in two 30-second streams with zero packet loss. Mean pre-test RTT was 1.478 and 1.453 ms, respectively. The sender increased the offered load, so the higher rate cannot establish a capacity improvement.
+
+The festival case selected `KEEP` and the rescue case selected `ESCALATE`. All six model responses used a Markdown code block labeled `json`. The chapter examples use fictional replay measurements.
 
 ## Modules
 
@@ -36,7 +40,7 @@ Start with the replay if the EKS environment is unavailable. The 120-minute esti
 
 ## What you will build
 
-The [Python CLI](assets/lab.py) runs on your management host. [network.py](assets/network.py) performs the live measurements. Review the [scenario policy](assets/scenarios.json) and the [example IAM permissions](assets/iam-example.json) before using AWS. No extra Python packages are required.
+Run the [Python CLI](assets/lab.py) on your Linux management host or in the same local WSL environment you used for Workshop 2. [network.py](assets/network.py) performs the live measurements. Review the [scenario policy](assets/scenarios.json) and the [example IAM permissions](assets/iam-example.json) before using AWS. No extra Python packages are required.
 
 ```mermaid
 flowchart LR

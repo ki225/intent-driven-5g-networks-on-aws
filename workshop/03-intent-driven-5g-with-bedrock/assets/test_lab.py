@@ -65,6 +65,17 @@ class Cases(unittest.TestCase):
         self.run_step("verify")
         self.assertEqual(lab.read("report")["status"], "ESCALATED")
 
+    def test_gap_display_keeps_full_precision_for_planning(self):
+        self.run_step("init", "rescue")
+        self.run_step("observe")
+        self.run_step("translate")
+        with patch("builtins.print") as display:
+            self.run_step("analyze")
+        self.assertIn("6.81 Mbit/s", display.call_args.args[0])
+        self.assertEqual(lab.read("gap")["shortfall_mbps"], 8 - 1.19)
+        self.run_step("plan")
+        self.assertEqual(lab.read("plan")["action"], "ESCALATE")
+
     def test_contention_escalates_without_second_test(self):
         plan = self.prepare("contention")
         self.assertEqual(plan["action"], "ESCALATE")
@@ -94,7 +105,21 @@ class Cases(unittest.TestCase):
         plan = {"action": "ESCALATE", "proposed_kbps": 9600}
         with patch("lab.converse", return_value={"action": "TEST", "proposed_kbps": 9600}):
             with self.assertRaises(ValueError):
-                lab.propose({"mode": "live", "settings": {}}, plan, {"satisfied": False})
+                lab.propose({"mode": "live", "settings": {}}, plan,
+                            {"shortfall_mbps": 6.81, "rtt_excess_ms": 0})
+        self.assertFalse(Path("plan.json").exists())
+
+    def test_model_gets_boundary_facts_without_the_answer(self):
+        plan = {"action": "TEST", "proposed_kbps": 6000, "reason": "local only"}
+        gap = {"satisfied": False, "shortfall_mbps": 3.81, "rtt_excess_ms": 0}
+        with patch("lab.converse", return_value={"action": "ESCALATE", "proposed_kbps": 6000}) as model:
+            with self.assertRaisesRegex(ValueError, "local policy"):
+                lab.propose({"mode": "live", "settings": {}}, plan, gap)
+        facts = json.loads(model.call_args.args[2])
+        self.assertEqual(facts, {
+            "throughput_met": False, "rtt_met": True, "within_cap": True,
+            "increases_load": True, "proposed_kbps": 6000,
+        })
         self.assertFalse(Path("plan.json").exists())
 
     def test_result_below_target(self):
@@ -228,8 +253,49 @@ class Cases(unittest.TestCase):
         truncated = {"stopReason": "max_tokens"}
         with patch("lab.aws", return_value=truncated), self.assertRaisesRegex(ValueError, "Incomplete"):
             lab.propose({"mode": "live", "settings": settings},
-                        {"action": "TEST", "proposed_kbps": 6000}, {})
+                        {"action": "TEST", "proposed_kbps": 6000},
+                        {"shortfall_mbps": 3.81, "rtt_excess_ms": 0})
         self.assertEqual(lab.read("proposal-response"), truncated)
+        self.assertFalse(Path("plan.json").exists())
+
+    def test_single_json_fence_for_both_model_steps(self):
+        settings = dict(region="test", model="mock")
+        profile = lab.SCENARIOS["accident"]
+        proposal = {"action": "TEST", "proposed_kbps": 6000}
+
+        def fenced(value):
+            text = "```json\r\n" + json.dumps(value) + "\r\n```\r\n"
+            return {"stopReason": "end_turn", "output": {"message": {"content": [{"text": text}]}}}
+
+        responses = [fenced(profile["intent"]), fenced(proposal)]
+        with patch("lab.aws", side_effect=responses) as calls:
+            candidate = lab.extract(settings, profile["request"])
+            self.assertEqual(lab.validate(candidate, profile)["min_uplink_mbps"], 5)
+            lab.propose({"mode": "live", "settings": settings}, proposal,
+                        {"shortfall_mbps": 3.81, "rtt_excess_ms": 0})
+        self.assertEqual(calls.call_count, 2)
+        for call in calls.call_args_list:
+            self.assertEqual(call.kwargs["inferenceConfig"]["temperature"], 0)
+        self.assertEqual(lab.read("translation-response"), responses[0])
+        self.assertEqual(lab.read("proposal-response"), responses[1])
+        self.assertEqual(lab.read("proposal"), proposal)
+
+    def test_reject_text_around_json_and_multiple_blocks(self):
+        block = '```json\n{"action":"TEST","proposed_kbps":6000}\n```'
+        for i, text in enumerate(("prefix\n" + block, block + "\ntrailer", block + "\n" + block,
+                                  block[:-3], block.replace("json", "python"), "[]",
+                                  "```json\n" + block + "\n```")):
+            response = {"stopReason": "end_turn", "output": {"message": {"content": [{"text": text}]}}}
+            with self.subTest(text=text), patch("lab.aws", return_value=response), self.assertRaises(ValueError):
+                lab.converse({"region": "test", "model": "mock"}, "prompt", "data", f"attempt-{i}")
+
+    def test_fence_does_not_override_policy(self):
+        text = '```json\n{"action":"TEST","proposed_kbps":6001}\n```'
+        response = {"stopReason": "end_turn", "output": {"message": {"content": [{"text": text}]}}}
+        with patch("lab.aws", return_value=response), self.assertRaisesRegex(ValueError, "local policy"):
+            lab.propose({"mode": "live", "settings": {"region": "test", "model": "mock"}},
+                        {"action": "TEST", "proposed_kbps": 6000},
+                        {"shortfall_mbps": 3.81, "rtt_excess_ms": 0})
         self.assertFalse(Path("plan.json").exists())
 
     def test_failed_iperf_preserves_stdout(self):

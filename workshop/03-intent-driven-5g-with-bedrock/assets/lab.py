@@ -73,12 +73,18 @@ def converse(settings, prompt, text, step):
     result = aws(settings["region"], "bedrock-runtime", "converse",
                  modelId=settings["model"], system=[{"text": prompt}],
                  messages=[{"role": "user", "content": [{"text": text}]}],
-                 inferenceConfig={"maxTokens": 200})
+                 inferenceConfig={"maxTokens": 200, "temperature": 0})
     save(step + "-response", result, display=False)
     require(result["stopReason"] == "end_turn", "Incomplete model response")
     parts = result["output"]["message"]["content"]
     require(len(parts) == 1 and "text" in parts[0], "Expected one text response")
-    return json.loads(parts[0]["text"])
+    # Some models wrap the entire answer in one Markdown JSON block.
+    text = parts[0]["text"].strip().replace("\r\n", "\n")
+    if text.startswith("```json\n") and text.endswith("\n```"):
+        text = text[len("```json\n"):-len("\n```")]
+    candidate = json.loads(text)
+    require(isinstance(candidate, dict), "Expected a single JSON object")
+    return candidate
 
 
 def validate(candidate, profile):
@@ -133,15 +139,19 @@ def propose(case, plan, gap):
         choice = expected
     else:
         prompt = (
-            "Propose one action for a single 5G test. Reply with ONLY a JSON object "
-            "with keys action (KEEP, ESCALATE or TEST) and proposed_kbps (integer). "
-            "Always copy the proposed_kbps input unchanged, including for escalation. "
-            "First KEEP if satisfied. Otherwise ESCALATE if the proposed rate exceeds "
-            "cap_kbps, rtt_excess_ms is positive or the proposal is no higher than "
-            "baseline_kbps. Otherwise TEST. Never output commands."
+            "Apply the first matching row of this decision table. * means either value.\n"
+            "throughput_met rtt_met within_cap increases_load -> action\n"
+            "true true * * -> KEEP\n"
+            "false true true true -> TEST\n"
+            "all other combinations -> ESCALATE\n"
+            "Return only a JSON object with keys action (string) and proposed_kbps "
+            "(integer copied unchanged from input). Never output commands."
         )
-        facts = {**gap, "baseline_kbps": BASELINE, "cap_kbps": CAP_KBPS,
-                 "proposed_kbps": plan["proposed_kbps"]}
+        rate = plan["proposed_kbps"]
+        facts = {"throughput_met": gap["shortfall_mbps"] == 0,
+                 "rtt_met": gap["rtt_excess_ms"] == 0,
+                 "within_cap": rate <= CAP_KBPS, "increases_load": rate > BASELINE,
+                 "proposed_kbps": rate}
         choice = converse(case["settings"], prompt, json.dumps(facts), "proposal")
     save("proposal", choice)
     require(choice == expected and type(choice["proposed_kbps"]) is int,
@@ -311,7 +321,10 @@ def main():
     require(intent == read("intent"), "Intent changed. Start a fresh case.")
     gap = assess(intent, baseline)
     if args.op == "analyze":
-        return save("gap", gap)
+        save("gap", gap, display=False)
+        print(f"Shortfall {gap['shortfall_mbps']:.12g} Mbit/s, "
+              f"RTT excess {gap['rtt_excess_ms']:.12g} ms, satisfied={gap['satisfied']}")
+        return
     require(gap == read("gap"), "Analysis changed. Start a fresh case.")
     plan = make_plan(case, profile, intent, baseline)
     if args.op == "plan":

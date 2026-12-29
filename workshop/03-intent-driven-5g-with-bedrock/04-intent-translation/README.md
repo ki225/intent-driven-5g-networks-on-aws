@@ -31,7 +31,7 @@ Compare the original request with the candidate. A validated accident intent sho
 }
 ```
 
-Confirm that the model returned the explicit throughput target. The application adds the final two fields. This small catalog tests translation against known answers. It does not authorize arbitrary natural-language changes. Reject a translation that changes the meaning, even when its fields pass validation.
+Check the explicit throughput target in `translation.json`. In live mode the candidate comes from the model. Replay uses the exercise's prepared answer. The application adds the final two fields. The validator compares the candidate with a known answer for this small catalog. Passing this exercise cannot establish how the model would interpret a new request. Reject a translation that changes the meaning, even when its fields pass validation.
 
 ## 3. Test a bad candidate locally
 
@@ -50,7 +50,9 @@ else:
 PY
 ```
 
-If the live call returns `AccessDenied`, confirm the Region, model ID, and `bedrock:InvokeModel` permission. When Converse returns a response, the CLI saves it locally in `translation-response.json` before validating the model text. If the text is truncated, contains Markdown fences, or differs from the expected fields, stop. Inspect the response and request in your private case directory. Keep the failed attempt and start a fresh case at chapter 01. Never paste generated text into a shell.
+If the live call returns `AccessDenied`, confirm the Region, model ID, and `bedrock:InvokeModel` permission. The CLI saves the original response in `translation-response.json`. It accepts one JSON object, either plain or enclosed in a single Markdown code block labeled `json`. Truncated output, extra prose, multiple blocks, and unexpected fields stop the exercise.
+
+Inspect the response and request in your private case directory. After correcting a failed live accident case, run `new_case accident --live` in the same shell and restart at chapter 02. Keep the existing table and cluster. Never paste generated text into a shell.
 
 **Checkpoint** — Show which field came from the user, which field came from policy, and why the extra command was rejected.
 
