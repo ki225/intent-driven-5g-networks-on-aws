@@ -12,7 +12,7 @@ cat plan.json
 cat topology.json
 ```
 
-Check the mode, case ID, and target. In the AWS path, return to the management host with the Workshop 2 UE running in terminal B. Leave the control-center server idle and confirm no other camera is using it. A baseline older than two hours requires a new case.
+Check the mode, case ID, and target. In the AWS path, use terminal A on the Linux management host or in WSL. Keep the Workshop 2 UE running in terminal B and any API relay active. Leave the control-center server idle and confirm no other camera is using it. A baseline older than two hours requires a new case.
 
 ## 2. Decide in the terminal
 

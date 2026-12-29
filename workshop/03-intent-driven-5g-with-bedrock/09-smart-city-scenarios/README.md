@@ -36,6 +36,8 @@ Compare each `report.json` with its `plan.json`. All three scenarios finish with
 | Riverside rescue | 8 Mbit/s | 20 ms | 9.6 Mbit/s | `ESCALATE`, exceeds the 6 Mbit/s cap |
 | Downtown contention (offline only) | 5 Mbit/s | 30 ms | 6 Mbit/s, already offered in the baseline | `ESCALATE`, the same load already fell short |
 
+For the rescue, the CLI displays the **6.81 Mbit/s** shortfall with limited precision. The saved `gap.json` and policy checks use the original calculation.
+
 In the contention replay the sender offered 6 Mbit/s, but the receiver got only **2.8 Mbit/s**, a 2.2 Mbit/s shortfall. Pre-test mean RTT was 12 ms. Offering the same load again is not a new experiment, so `lab execute` refuses this plan.
 
 The case name describes the story, not a diagnosis. These fictional numbers do not prove contention. A radio, gNB, N3, UPF, N6, receiver, or sender problem could produce the same result. An investigator needs more evidence, such as measurements at several points on the path. The CLI refuses `--live` for this case because the lab cannot reproduce the condition.
@@ -71,7 +73,9 @@ Expect `REJECTED`. The original accident report in `$ACCIDENT_DIR` remains uncha
 
 ## 4. Optional live comparison
 
-This step is outside the 120-minute estimate. To use real measurements, run `new_case festival --live` or `new_case rescue --live` in the original lab shell. Repeat chapters 02–08, adjusting the CloudWatch scenario dimension. Both translation and planning invoke the model. Read the actual plan before deciding whether to execute. These calls can incur charges. Never raise the cap to force the rescue case through.
+This step is outside the 120-minute estimate. To use real measurements, run `new_case festival --live` or `new_case rescue --live` in the original lab shell. Repeat chapters 02–08. The CloudWatch query reads the current scenario automatically. Both translation and planning invoke the model. Read the actual plan before deciding whether to execute. These calls can incur charges. Never raise the cap to force the rescue case through.
+
+An `INCONCLUSIVE` result means the approved test lacks valid evidence. Recover the measurement path and collect a fresh sample before deciding whether the service met its target. An `UNSATISFIED` result means a valid measurement missed a threshold.
 
 **Checkpoint** — Explain why a passing baseline, an operator rejection, a policy escalation, and an unsuccessful measurement require different follow-up actions. A future closed-loop controller would need a new observation and a policy for subsequent decisions.
 

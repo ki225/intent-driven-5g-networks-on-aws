@@ -2,9 +2,9 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "InvokeOneRegionalModel",
+      "Sid": "CheckAndInvokeOneRegionalModel",
       "Effect": "Allow",
-      "Action": "bedrock:InvokeModel",
+      "Action": ["bedrock:GetFoundationModel", "bedrock:InvokeModel"],
       "Resource": "arn:aws:bedrock:REGION::foundation-model/MODEL_ID"
     },
     {

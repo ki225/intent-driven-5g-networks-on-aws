@@ -12,7 +12,9 @@ cat proposal.json
 cat plan.json
 ```
 
-In live mode a second Converse call receives the calculated gaps, satisfaction flag, and rate limits. It receives no Pod addresses or credentials. The model proposes an action and echoes the proposed load. Offline mode uses the local policy to produce the candidate.
+In live mode the second Converse call for this case receives the proposed load and four true-or-false values. The CLI checks whether the receiver met the throughput and RTT targets (`throughput_met`, `rtt_met`), whether the load is at or below the cap (`within_cap`), and whether it exceeds the baseline load (`increases_load`).
+
+The model applies the supplied decision table and echoes the proposed load. The CLI withholds the expected decision, Pod addresses, and credentials. A temperature of zero reduces sampling variation, but the answer can still be wrong. Replay uses the local policy to produce the candidate.
 
 Inspect `proposal.json` first. For the accident replay, expect the following proposal.
 
@@ -20,7 +22,9 @@ Inspect `proposal.json` first. For the accident replay, expect the following pro
 {"action": "TEST", "proposed_kbps": 6000}
 ```
 
-The local planner independently calculates the only permitted action. A mismatch, unexpected field, or modified rate stops planning. In live mode, inspect `proposal-response.json` for the original Converse response if the model text cannot be parsed. Keep the failed case for diagnosis and start a fresh one. Never change an escalation into an approval by editing a file.
+The local planner independently calculates the only permitted action. A mismatch, unexpected field, or modified rate stops planning. For example, the accident proposal of 6,000 Kbit/s **equals** the cap. If the baseline fell short at 1,200 Kbit/s and RTT is within policy, the correct action is `TEST`. A model that proposes `ESCALATE` here leaves no `plan.json`.
+
+Inspect `proposal-response.json` for the original live response. Keep the failed case for diagnosis. To retry the accident case, run `new_case accident --live` in the same shell and reuse the original table. For replay, run `new_case accident`. Restart at [chapter 02](../02-network-observability/README.md). Never change an escalation into an approval by editing a file.
 
 In `plan.json` find `case_id`, `mode`, `action`, `reason`, `proposed_kbps`, `cap_kbps`, and `duration_s`. Review the embedded baseline and intent. The local planner evaluates the following rules in order.
 
@@ -42,8 +46,8 @@ For the replay, compare the 5,000 Kbit/s requirement with the 6,000 Kbit/s propo
 Before you proceed, check the following.
 
 - The request and case refer to the same synthetic incident.
-- The destination is the Workshop 2 control center, reached through `ueTun0`.
-- The model supplied no command, device name, cluster, or address.
+- In `plan.json`, the `destination` is the Workshop 2 control center and `interface` is `ueTun0`. Replay shows the planned path only. In live mode, compare the target with your chapter 02 observations.
+- The proposal contains only the action and offered load. Replay generates these locally. A live model supplies no command, device name, cluster, or address.
 - The test is acceptable on the dedicated lab. It does not reserve a guaranteed bit rate or assign a 5QI.
 
 ## 3. Check plan integrity

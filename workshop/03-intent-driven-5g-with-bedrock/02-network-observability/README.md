@@ -2,7 +2,7 @@
 
 # Enable 5G network observability
 
-Establish how the current camera behaves before asking the model to interpret the new service requirement. This baseline reproduces the Workshop 2 load. It is a separate, operator-initiated measurement.
+Establish how the current camera behaves before translating the request for this case. This baseline reproduces the Workshop 2 load. It is a separate, operator-initiated measurement.
 
 ## 1. Inspect the data path (AWS only)
 
@@ -36,16 +36,23 @@ If a probe exits with an error, inspect its saved standard output and the termin
 
 ## 3. Publish the observation (AWS only)
 
+Define a query that reads the scenario from the current case. Keep the function in terminal A for chapter 08.
+
 ```bash
+receiver_metrics() {
+  local scenario
+  scenario=$(python3 -c 'import json; print(json.load(open("case.json"))["scenario"])') || return 1
+  aws cloudwatch get-metric-statistics --region "$AWS_REGION" \
+    --namespace City5G/Workshop3 --metric-name receiver_mbps \
+    --dimensions Name=Phase,Value="${1:?Use baseline or after}" Name=Scenario,Value="$scenario" \
+    --start-time "$(date -u -d '15 minutes ago' +%FT%TZ)" \
+    --end-time "$(date -u +%FT%TZ)" --period 60 --statistics Average
+}
 lab publish baseline
-aws cloudwatch get-metric-statistics --region "$AWS_REGION" \
-  --namespace City5G/Workshop3 --metric-name receiver_mbps \
-  --dimensions Name=Phase,Value=baseline Name=Scenario,Value=accident \
-  --start-time "$(date -u -d '15 minutes ago' +%FT%TZ)" \
-  --end-time "$(date -u +%FT%TZ)" --period 60 --statistics Average
+receiver_metrics baseline
 ```
 
-This publishes four [CloudWatch custom metrics](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/publishingMetrics.html). Allow a few minutes for a new metric to appear. Data points use publication time and aggregate by scenario and phase. Another team or run can contribute to the same series. Use the local case file for the individual verdict. Publish each phase once.
+This publishes four [CloudWatch custom metrics](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/publishingMetrics.html). If the result has no data points, wait a few minutes and retry only `receiver_metrics baseline`. Data points use publication time and aggregate by scenario and phase. Another team or run can contribute to the same series. Use the local case file for the individual verdict. Publish each phase once.
 
 **Checkpoint** — Find the receiver value and the offered load. Keep the current case directory and leave the receiver idle.
 

@@ -11,7 +11,7 @@ echo "${CASES:?Use the original lab shell}"
 find "$CASES" -name report.json -print
 ```
 
-Review each case directory. Retain the request, intent, gap, plan, decision if applicable, and receiver evidence according to lab policy. Keep topology files, raw probe output and model responses private. Copy only the selected files to approved storage and check that you can open them. Temporary directories may be cleared when the host restarts.
+Review each case directory and any model readiness checks. Retain the request, intent, gap, plan, decision if applicable, and receiver evidence according to lab policy. Keep topology files, raw probe output and model responses private. Copy only the selected files to approved storage and check that you can open them. The directory under `$HOME` remains on the host until you remove it.
 
 **Offline-only participants** can finish here. To remove local files, return to the repository and remove only your reviewed case directories using your file manager. Live participants who also ran chapter 09 replay must still complete the following steps.
 
@@ -34,7 +34,14 @@ aws dynamodb delete-table --region "$AWS_REGION" --table-name "$TABLE_NAME" \
 aws dynamodb wait table-not-exists --region "$AWS_REGION" --table-name "$TABLE_NAME"
 ```
 
-The first command should report `DELETING`. Check that the waiter finishes successfully. If the table belongs to the organizer, leave it in place.
+The first command should report `DELETING`. After the waiter succeeds, check the same name and Region again.
+
+```bash
+aws dynamodb describe-table --region "$AWS_REGION" --table-name "$TABLE_NAME" \
+  --query Table.TableStatus
+```
+
+Expect `ResourceNotFoundException`. A returned table status means the table still exists. An access error leaves deletion unverified.
 
 ## 3. Stop publishing and review charges
 
@@ -42,7 +49,11 @@ The CLI publishes only when you run `lab publish`. There is no recurring job or 
 
 ## 4. Release the 5G environment
 
-If you are proceeding directly to the live [Workshop 4 lab](../../04-agentic-5g-with-bedrock-agentcore/assets/NETWORK.md), keep the dedicated cluster and UE running, and complete cluster cleanup after that lab. Otherwise, wait for any active 30-second test to finish. Stop the UE in terminal B. If you created the EKS lab, return to your repository and follow [Workshop 2 cleanup](../../02-5g-core-on-eks/09-cleanup/README.md) with its original `TF`, `KUBECONFIG`, and namespace. For a hosted event, follow the organizer's instructions. Removing the results table leaves the cluster and its workers running.
+Removing the results table leaves the cluster and its workers running. Wait for any active 30-second test to finish.
+
+- **Continuing directly to the live [Workshop 4 lab](../../04-agentic-5g-with-bedrock-agentcore/assets/NETWORK.md)** — Keep the dedicated cluster, UE, and any API relay running. Preserve the original shell and finish infrastructure cleanup after that lab. Charges continue while the resources exist.
+- **Finished with your own EKS lab** — Stop the UE in terminal B. Keep the API relay active until you remove the workloads. Return to the repository with the command below and follow [Workshop 2 cleanup](../../02-5g-core-on-eks/09-cleanup/README.md) using the original `TF`, `KUBECONFIG`, and `NS`. If you created a prerequisite CloudFormation stack, remove it **after** Terraform finishes and verify the NAT gateway, public IP allocation, relay, and worker resources are gone.
+- **Hosted event** — Follow the organizer's instructions and leave shared infrastructure in place.
 
 ```bash
 cd "$WS3/../.."
