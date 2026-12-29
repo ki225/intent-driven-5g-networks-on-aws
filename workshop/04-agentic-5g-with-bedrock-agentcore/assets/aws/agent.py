@@ -90,7 +90,8 @@ def invoke(payload):
             request.headers.update(dict(signed.headers))
             yield request
 
-    model = BedrockModel(model_id=os.environ["MODEL_ID"], boto_session=session, max_tokens=1000)
+    model = BedrockModel(model_id=os.environ["MODEL_ID"], boto_session=session,
+                         max_tokens=1000, temperature=0)
     gateway = MCPClient(lambda: streamablehttp_client(url, auth=SigV4()))
     with gateway:
         tools = [t for t in gateway.list_tools_sync() if t.tool_name.endswith("get_snapshot")]

@@ -70,7 +70,7 @@ The controller caps the background stream only when **all** of these are true:
 5. The agents answer `PROTECT`, `CLEAR`, and `LIMIT_BACKGROUND`.
 6. The measurement is no more than 120 seconds old.
 
-Restoring needs `RELEASE` and `RESTORE`. It does not wait for the RAN vote because it returns the lab to its default state.
+Before a cap, the festival stream must be **above** 1 Mbit/s to leave room for the change. After the cap, **exactly** 1 Mbit/s meets its minimum. Restoring needs `RELEASE` and `RESTORE`. The controller records the RAN vote but does not require `CLEAR` to restore the default state.
 
 **Checkpoint:** all three agents propose a cap, but `shared_drops` is 0. What happens? (Nothing changes. The evidence does not show that the shared limit is the problem.)
 
@@ -85,7 +85,7 @@ python3 -B -m unittest discover -v
 
 All tests should end with `OK`. They replace the live network and the agents with fakes. On Windows, use `python` instead of `python3`.
 
-Run the remaining commands from this `assets` directory.
+Keep this `assets` shell as the controller terminal for the replay and live run. The network and cloud guides use separate shells.
 
 ## 3. Place the lab in the 5G system (15 min)
 
@@ -142,11 +142,17 @@ The fictional evidence is:
 
 The replay ends while its simulated cap is still in use, then removes it during cleanup, so the report shows `"limited": false`.
 
-**Exercise:** check each of the six conditions in section 1 against the `rounds[0]` entry. Which one would fail if the festival stream received 0.9 Mbit/s?
+**Exercise** — Check each of the six conditions in section 1 against the `rounds[0]` entry. Which one would fail if the festival stream received 0.9 Mbit/s?
+
+<details><summary>Show answer</summary>
+
+Condition 3 fails. The festival stream is already below its minimum. The local policy blocks a cap even if all three agents recommend one.
+
+</details>
 
 ## 5. Read the decision history (15 min)
 
-Each report keeps the history of one run: a unique `report_id`, start and finish times, one entry per round, and `incidents`.
+Run this immediately after section 4. It reads the most recently modified report in this directory. Confirm that the first line shows `replay accident SATISFIED` before interpreting it.
 
 ```bash
 python3 -c "
@@ -184,7 +190,13 @@ python3 -B lab.py replay unknown
 | `normal` | Both streams receive 1.19, no drops | `NO_ACTION` | There is no emergency, so the 5 Mbit/s objective does not apply. |
 | `unknown` | The ambulance rate is missing | `UNKNOWN` (exit code 1) | A missing value is not 0 Mbit/s. The controller stops before asking the agents. |
 
-**Exercise:** explain why treating the missing rate as 0 would have capped the festival stream without evidence.
+**Exercise** — Why would substituting zero for the missing rate be unsafe?
+
+<details><summary>Show answer</summary>
+
+Zero would count as a measured shortfall and could trigger a cap on another user's stream. The missing sample tells you nothing about delivery. Recover the measurement before deciding.
+
+</details>
 
 ## 7. Replay recovery and regression (15 min)
 
@@ -195,7 +207,7 @@ python3 -B lab.py replay regression
 
 `recovery` starts with the cap already on. The agents answer `RELEASE` and `RESTORE`, the controller removes the cap, and the status is `RESTORED`. The ambulance rate falls from 5.8 to 3.9 afterwards. That is expected because emergency priority has ended.
 
-`regression` applies the cap, then measures 2.1 Mbit/s for the ambulance. The controller records a `REGRESSION` incident, removes the cap, measures again, and reports `ROLLED_BACK` (exit code 1). It does not retry.
+`regression` is the replay name. Its snapshot uses the `accident` scenario so the controller can apply the same policy. The simulated ambulance receiver then reports 2.1 Mbit/s. The controller records a `REGRESSION` incident, removes the cap, measures again, and reports `ROLLED_BACK` (exit code 1). It does not retry.
 
 Offline-only learners can continue with sections 11 and 12. The nonzero exit codes above are expected. If your shell uses `set -e`, run those examples interactively.
 
@@ -215,16 +227,21 @@ kubectl config current-context
 
 ## 9. Deploy the role agents (25 min)
 
-Back in the `assets` shell, follow [assets/CLOUD.md](assets/CLOUD.md) to set up the service, RAN, and core agents and their permissions. The controller sends them only the snapshot: an ID, scenario, round, time, cap state, and the four measurements.
+Follow [assets/CLOUD.md](assets/CLOUD.md) to deploy the agents in a separate shell and run a smoke test from the controller terminal in `assets`. The smoke test uses a fictional snapshot and real model calls. Continue after validating the response.
 
 ## 10. Run the live accident (15 min)
 
 Check that this shell uses the same Workshop 2 kubeconfig and dedicated context as the setup shell. Stop if they differ.
 
 ```bash
-CTX=$(kubectl config current-context)
-echo "$CTX"
-python3 -B lab.py run --live --context "${CTX:?}"
+kubectl config current-context
+echo "${CTX:?Copy the verified context from the network shell}"
+```
+
+If both names match the dedicated lab, run the controller.
+
+```bash
+python3 -B lab.py run --live --context "$CTX"
 ```
 
 The command asks you to type `APPLY <context>`. Any other input cancels with nothing sent or changed. After you accept, it runs without further prompts:
@@ -239,7 +256,32 @@ A successful report has `"status": "SATISFIED"`, `"recovery": "RESTORED"`, and `
 
 The accident and recovery phases each allow three decision rounds. A recovery disagreement produces a nonzero exit even if the earlier accident trial passed.
 
-Measured rates vary. Compare your report with the replay, but do not expect the same numbers.
+### Check what each stream lost
+
+Before cleanup, read the receiver logs in the controller terminal. Match each 30-second summary to the report by timestamp and order. Include the capped intervals as well as the final recovery measurement.
+
+```bash
+for stream in ambulance festival; do
+  echo "$stream"
+  kubectl --context "${CTX:?}" -n free5gc logs deploy/w4-receiver -c "$stream" --timestamps \
+    | grep -E 'connected to|receiver'
+done
+```
+
+One live run on 2026-12-29 UTC in `us-east-1` with regional Amazon Nova Pro returned `SATISFIED`, `RESTORED`, and `limited=false`. Your results will vary.
+
+| Measurement | Festival cap | Ambulance (Mbit/s) | Festival (Mbit/s) | Shared policer drops |
+| --- | --- | ---: | ---: | ---: |
+| Accident baseline | Off | 4.55 | 3.28 | 13,016 |
+| After applying the cap | On | 6.00 | 1.18 | 0 |
+| Before releasing the cap | On | 6.00 | 1.18 | 0 |
+| After restoration | Off | 3.12 | 4.71 | 13,010 |
+
+Both capped samples met the rate targets. Yet the festival receiver reported **15,055 of 18,747 datagrams lost (80.31%)** in each. The application still offered 6 Mbit/s while the UE limited egress to 1.2 Mbit/s. `shared_drops` counts only drops at the receiver's shared policer. A zero there cannot establish end-to-end delivery. The receiver summary alone cannot locate every loss.
+
+`RESTORED` means the controller removed the cap and obtained a valid measurement. The two streams can share the link differently afterward.
+
+**Review** — Would you accept the festival video at that loss rate? Consider lowering the application's sending rate and adding a packet-loss target before declaring the video usable.
 
 ## 11. Interpret failures (5 min)
 
