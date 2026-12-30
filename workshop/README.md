@@ -38,7 +38,7 @@ Can an ambulance receive 5 Mbit/s while the festival stream keeps at least 1 Mbi
 
 **180 minutes** · Python 3.10+ for replay · Workshop 4 network and a dedicated AgentCore deployment for live runs
 
-Can both owners agree to reduce their sending rates? Inspect competing offers and test the agreement against two throughput minimums and a packet loss limit.
+Can both owners agree to reduce their sending rates? Follow numeric offers and counteroffers, then test the agreed pair against two throughput minimums and a packet loss limit.
 
 [Start the negotiation](05-multi-agent-negotiation/README.md) · [Deploy the roles](05-multi-agent-negotiation/assets/AWS.md) · [Clean up](05-multi-agent-negotiation/README.md#10--clean-up)
 
