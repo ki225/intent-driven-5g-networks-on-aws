@@ -1,6 +1,28 @@
 # Intent-Driven 5G Networks on AWS
 
-Can a traffic camera deliver at least 1.0 Mbit/s to the city's control center? Build a small 5G network, send a test stream, and use receiver measurements to answer that question. All six workshops use free5GC for the core and free-ran-ue for the gNB and UE.
+![](docs/blog-cover.png)
+
+What if we could manage a 5G network simply by describing what we want to achieve?
+
+In this project, we explore how generative AI and multi-agent systems can help translate service requirements into network actions, negotiate competing demands, and verify whether the network delivers the expected outcomes.
+
+Using free5GC and free-ran-ue, we build a 5G network on Amazon EC2 and Amazon EKS. With Amazon Bedrock and Amazon Bedrock AgentCore, we explore how AI agents can understand network conditions, collaborate, and make decisions based on service intents.
+
+## What you'll learn
+
+- 5G Network Deployment — Deploy an open-source 5G network on AWS using Terraform, Helm, and Kubernetes.
+- Intent-Driven Networking — Translate natural language requests into measurable service objectives.
+- Multi-Agent Collaboration — Design AI agents with different roles and responsibilities using Strands Agents and Amazon Bedrock AgentCore.
+- Multi-Agent Negotiation — Explore how agents exchange proposals and counteroffers to resolve competing service requirements.
+- Network Observability — Use network measurements and agent traces to evaluate decisions and verify service outcomes.
+
+## Architecture
+
+The following reference architecture illustrates how AI agents, AWS services, and an open-source 5G network can work together to enable intent-driven network management.
+
+![5GCityVerse on AWS architecture](docs/architecture/diagram.png)
+
+Each workshop focuses on a different part of this architecture. You can start with a basic 5G deployment and progressively explore intent translation, multi-agent collaboration, negotiation, and dynamic traffic routing.
 
 ## Use cases
 
@@ -17,15 +39,9 @@ Can a traffic camera deliver at least 1.0 Mbit/s to the city's control center? B
 | [5 · Negotiate service levels with Amazon Bedrock AgentCore](workshop/05-multi-agent-negotiation/README.md) | Exchange counteroffers, agree on two sender rates and check loss as well as throughput. | 180 min |
 | [6 · Select a UPF for an ambulance video session](workshop/06-dynamic-upf-selection/README.md) | Compare paths, rebuild a PDU Session and verify the selected UPF at the receiver. | 210 min |
 
-Start with Workshop 1 or 2. For Workshops 3–5, reuse the EKS lab from Workshop 2 or run the offline exercises without an AWS account. Workshop 6 offers a local replay and a dedicated two-UPF deployment.
+> Don't have an AWS account? Workshops 3–6 include offline replay exercises so you can explore the decision-making process and evaluate network outcomes without deploying AWS resources.
 
 [Workshop guide](workshop/README.md) · [EC2 cleanup](workshop/01-5g-core-on-ec2/06-cleanup/README.md) · [EKS cleanup](workshop/02-5g-core-on-eks/09-cleanup/README.md) · [Intent lab cleanup](workshop/03-intent-driven-5g-with-bedrock/10-cleanup/README.md) · [Agent lab cleanup](workshop/04-agentic-5g-with-bedrock-agentcore/README.md#12-clean-up-5-min) · [Negotiation cleanup](workshop/05-multi-agent-negotiation/README.md#10--clean-up) · [Selection cleanup](workshop/06-dynamic-upf-selection/README.md#10--clean-up)
-
-## Architecture
-
-The diagram shows the wider 5GCityVerse design. Workshops 1–5 use one UPF at a time. Workshop 6 compares two active UPFs. See the [single-UE path](workshop/03-intent-driven-5g-with-bedrock/README.md) and [two-UE loop](workshop/04-agentic-5g-with-bedrock-agentcore/README.md) for what you deploy.
-
-![5GCityVerse on AWS architecture](docs/architecture/5gcityverse-aws.png)
 
 ## Further reading
 
