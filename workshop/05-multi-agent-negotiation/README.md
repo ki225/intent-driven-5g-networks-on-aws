@@ -269,4 +269,4 @@ ue_process fru
 
 Stop on a failed check, an unfamiliar command or multiple processes. For each confirmed detached UE, run only its command, `ue_process festival stop` or `ue_process fru stop`. Repeat the inspection without `stop` and expect success with no process listed. Resume Workshop 4 cleanup at the Helm uninstall step.
 
-[Return to all workshops](../README.md)
+[Next, compare UPF paths in Workshop 6 →](../06-dynamic-upf-selection/README.md) · [Return to all workshops](../README.md)
