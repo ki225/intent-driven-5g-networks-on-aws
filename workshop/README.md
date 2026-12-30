@@ -41,3 +41,11 @@ Can an ambulance receive 5 Mbit/s while the festival stream keeps at least 1 Mbi
 Can both owners agree to reduce their sending rates? Inspect competing offers and test the agreement against two throughput minimums and a packet loss limit.
 
 [Start the negotiation](05-multi-agent-negotiation/README.md) · [Deploy the roles](05-multi-agent-negotiation/assets/AWS.md) · [Clean up](05-multi-agent-negotiation/README.md#10--clean-up)
+
+## [Workshop 6 · Select a UPF for an ambulance video session](06-dynamic-upf-selection/README.md)
+
+**210 minutes** · Python 3.10+ for replay · Fresh Workshop 2 infrastructure for the two-UPF lab
+
+Would switching paths improve ambulance video? Compare receiver measurements, select a profile and check the new session against the hospital's limits.
+
+[Compare the paths](06-dynamic-upf-selection/README.md) · [Selection policy](06-dynamic-upf-selection/assets/policy.py) · [Clean up](06-dynamic-upf-selection/README.md#10--clean-up)
