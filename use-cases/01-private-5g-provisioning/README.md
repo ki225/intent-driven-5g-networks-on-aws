@@ -6,22 +6,23 @@ A rescue team wants to send drone video from a riverbank. The team knows how muc
 
 ## Industry reference
 
-In [A customer-centric private 5G experience](https://www.telenor.com/insights/creating-the-future/a-customer-centric-private-5g-experience/), Telenor describes a private 5G testbed. A Nokia portal uses GPT-4o mini to convert natural language into service orders. The portal supports the TM Forum TMF921 Intent Management API and connects to a service orchestrator.
+In [A customer-centric private 5G experience](https://www.telenor.com/insights/creating-the-future/a-customer-centric-private-5g-experience/), Telenor describes a private 5G testbed. Nokia built a prototype portal that uses GPT-4o mini to translate customer requests into service orders. The portal supports the TM Forum TMF921 Intent Management API and connects to a service orchestrator.
 
-## Demonstrated capabilities
+## How a provider could negotiate a request
 
-The **intent owner** states the outcome. The **intent handler** evaluates it and reports what the network can deliver. Telenor describes support for negotiating terms through the API. The following exchange illustrates where that capability fits.
+Telenor describes how TMF921 lets an **intent owner** and an **intent handler** express, report on, and negotiate an intent. The counteroffer below is a teaching example for our rescue scenario. Telenor describes the API capability without reporting this exchange.
 
 ```mermaid
 sequenceDiagram
     participant O as Intent owner
     participant P as Customer portal
-    participant H as Service orchestrator
+    participant H as Intent handler
     O->>P: Describe the service and location
     P->>H: Submit a structured intent
     H-->>P: Report feasibility
     opt Requested terms cannot be met
-        P-->>O: Present an alternative
+        H-->>P: Suggest a lower rate
+        P-->>O: Present the alternative
         O->>P: Accept or revise the terms
     end
 ```
@@ -30,7 +31,7 @@ A service provider needs the owner's agreement before treating a lower rate as t
 
 ## Mapping to this project
 
-[Workshop 3](../../workshop/03-intent-driven-5g-with-bedrock/04-intent-translation/README.md) uses Amazon Bedrock on the live path to extract fields from a request. Local Python code validates those fields, adds a round-trip time (RTT) limit, and checks the proposed test. The exercise ends at a test decision. It has no TMF921 endpoint, counteroffer exchange, or private network provisioning step.
+[Workshop 3](../../workshop/03-intent-driven-5g-with-bedrock/04-intent-translation/README.md) uses Amazon Bedrock on the live path to extract fields from a request. Local Python code validates those fields, adds a round-trip time (RTT) limit, and checks the proposed test. In this rescue exercise the controller escalates the request for review. The lab has no TMF921 endpoint, counteroffer exchange, or private network provisioning step.
 
 ## Offline exercise
 

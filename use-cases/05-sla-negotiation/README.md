@@ -6,22 +6,26 @@ Two service owners share a radio access network (RAN). Both want more capacity d
 
 ## Research reference
 
-Chatzistefanidis et al. describe [AGORAN, an agentic open marketplace for 6G RAN automation](https://www.sciencedirect.com/science/article/pii/S138912862500893X) in *Computer Networks*. The authors evaluated the design on a private **5G testbed** using OpenAirInterface and FlexRIC with realistic radio channel traces.
+Chatzistefanidis et al. describe [AGORAN, an agentic open marketplace for 6G RAN automation](https://www.sciencedirect.com/science/article/pii/S138912862500893X) in *Computer Networks*. They evaluated the design on a private **5G testbed** using OpenAirInterface and FlexRIC with channel traces from a vehicle mobility scenario. The [authors' preprint](https://arxiv.org/pdf/2508.09159) describes the scale of the experiment in section 8. One site served three slices and three user devices. Performance across multiple sites remains an open question.
 
-## Demonstrated capabilities
+## How the brokers reach an agreement
 
-AGORAN gives stakeholders their own broker agents. A multi-objective optimizer generates feasible offers. Each broker evaluates the trade-offs for its stakeholder. The authors report reaching consensus in a single round and passing the agreed intent to RAN controllers.
+A multi-objective optimizer generates a set of feasible, Pareto-efficient offers. Improving one objective would come at the expense of another. Each stakeholder's broker selects a preferred offer and explains its choice. A mediator agent at the Service and Resource Broker (SRB) recommends a compromise. The SRB translates the agreement into radio policies once all parties accept the same offer.
+
+This simplified exchange follows Table 3 of the preprint. It shows two stakeholders and omits the trust checks so you can focus on the negotiation.
 
 ```mermaid
 flowchart TD
-    O["Optimizer generates feasible offers"] --> A["Broker for service A"]
+    O["Feasible offers"] --> A["Broker for service A"]
     O --> B["Broker for service B"]
-    A -->|Acceptable offers| C["Find common terms"]
-    B -->|Acceptable offers| C
-    C -->|Agreement| D["Send agreed intent to RAN controllers"]
+    A -->|Preferred offer| M["SRB mediator agent"]
+    B -->|Preferred offer| M
+    M -->|Recommendation| C{"All parties accept?"}
+    C -->|No| N["Continue negotiation"]
+    C -->|Yes| D["Send policies to RAN controllers"]
 ```
 
-An offer is Pareto efficient when you cannot improve one objective without worsening another. Even an efficient offer can violate an owner's minimum. You need to check both resource feasibility and acceptance.
+**How many rounds does it take?** Some models reached agreement in one negotiation round in this small testbed. Table 6 counts the initial expression of intent as a separate round and shows that other models needed more exchanges.
 
 ## Mapping to this project
 

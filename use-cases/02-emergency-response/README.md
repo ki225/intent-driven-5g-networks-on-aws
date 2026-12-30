@@ -6,27 +6,32 @@ An accident changes demand on a downtown cell. A dispatcher needs an ambulance v
 
 ## Industry references
 
-[AWS and Nokia](https://aws.amazon.com/blogs/industries/intent-based-nokia-network-slicing-powered-by-amazon-bedrock-enabling-intelligent-adaptive-5g-slicing/) describe how to use external events to set slice objectives. [Nokia's announcement with du and Orange](https://www.nokia.com/newsroom/nokia-and-aws-showcase-industry-first-agentic-ai-powered-network-slicing-with-du-and-orange/) describes live-network trials and lists emergency response as an application. The ambulance rates in this guide belong to the workshop scenario.
+[Nokia's announcement with du and Orange](https://www.nokia.com/newsroom/nokia-and-aws-showcase-industry-first-agentic-ai-powered-network-slicing-with-du-and-orange/) describes a live-network pilot and identifies emergency response as a potential use for on-demand slicing. The ambulance scenario and rates in this guide come from the workshop.
 
-## Demonstrated capabilities
+## How the AWS and Nokia design uses incident data
 
-In the AWS and Nokia design, two agents on Amazon Bedrock AgentCore exchange information through the Agent-to-Agent (A2A) protocol.
+The [AWS walkthrough](https://aws.amazon.com/blogs/industries/intent-based-nokia-network-slicing-powered-by-amazon-bedrock-enabling-intelligent-adaptive-5g-slicing/) describes two agents on Amazon Bedrock AgentCore. In the section *Agent Coordination and Orchestration*, the external events agent sets slice objectives and sends them to the slicing policy agent over the Agent-to-Agent (A2A) protocol.
+
+The diagram focuses on the three inputs to parameter estimation and the path from a proposal to the base stations.
 
 ```mermaid
 flowchart TD
     E["Incident and location data"] --> A["External events agent"]
-    A -->|Slice intent| B["Slicing policy agent"]
-    H["Radio counters and historical settings"] --> B
+    A -->|Slice intent and context via A2A| B["Slicing policy agent"]
+    H["Historical radio parameters"] --> B
     B -->|Proposed radio parameters| S["Nokia MantaRay SMO"]
     S -->|Apply policy| R["Selected base stations"]
-    R -->|Performance counters| S
 ```
 
-The events agent identifies where demand has changed. The policy agent uses network context to estimate radio settings. Nokia's service management and orchestration platform (SMO) applies the configuration. This handoff illustrates agent collaboration. The two agents have different tasks and share an objective.
+The slicing policy agent combines intent targets, historical radio parameters, and external context to estimate new settings. Nokia's service management and orchestration platform (SMO) applies the configuration to selected base stations. Step 4 of the walkthrough also describes the monitoring path, where the AI Intent rApp retrieves aggregated counters from the SMO.
 
 ## Mapping to this project
 
-[Workshop 3](../../workshop/03-intent-driven-5g-with-bedrock/06-action-planning/README.md) starts with a dispatcher request. On AWS, Amazon Bedrock proposes a test and the operator approves it for one simulated device on Amazon EKS. The CLI changes the traffic offered by the sender. The lab uses an existing session and leaves radio and slice policies unchanged.
+[Workshop 3](../../workshop/03-intent-driven-5g-with-bedrock/06-action-planning/README.md) starts with a dispatcher request. On the live path, a model on Amazon Bedrock extracts the requested service and target. The local test profile sets the sender rate. In a second call, the model proposes an action and returns the supplied rate unchanged.
+
+The [local planner](../../workshop/03-intent-driven-5g-with-bedrock/assets/lab.py) rejects the response if the action differs from its own decision or the rate differs from the profile. For a valid `TEST` plan, the operator can authorize one run on a simulated device on Amazon EKS.
+
+The CLI changes the offered traffic on an existing session. This exercise uses no A2A exchange and leaves radio and slice policies unchanged.
 
 ## Offline exercise
 

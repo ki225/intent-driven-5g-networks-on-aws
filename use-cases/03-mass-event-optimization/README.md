@@ -6,15 +6,15 @@ The gates open in an hour. Camera crews are testing their uplinks, vendors are b
 
 ## Industry references
 
-[Nokia's mass event example](https://www.nokia.com/blog/unlocking-business-opportunities-by-combining-network-slicing-and-artificial-intelligence/) describes scheduled events where payment applications, spectators, broadcasters, and venue staff share radio resources. The [AWS architecture walkthrough](https://aws.amazon.com/blogs/industries/intent-based-nokia-network-slicing-powered-by-amazon-bedrock-enabling-intelligent-adaptive-5g-slicing/) explains how agents combine event information with network measurements.
+[Nokia's mass event example](https://www.nokia.com/blog/unlocking-business-opportunities-by-combining-network-slicing-and-artificial-intelligence/) describes planning for spectators, payments, and venue staff. [Nokia's pilot announcement](https://www.nokia.com/newsroom/nokia-and-aws-showcase-industry-first-agentic-ai-powered-network-slicing-with-du-and-orange/) also lists video broadcasting. We use a fictional festival to explore how an operator could plan measurements.
 
-## Demonstrated capabilities
+## How the AWS and Nokia design uses a schedule
 
-This is the same slicing solution as [emergency response](../02-emergency-response/README.md). A published schedule gives the operator time to plan before demand arrives. The external events agent supplies context for the venue and time window. The slicing policy agent combines it with performance counters and historical configurations to select radio parameters.
-
-Use separate acceptance criteria for each service. For example, a broadcast team can measure received video throughput. A payment provider might track transaction completion time. A passing camera test says little about checkout queues.
+This is the same slicing design as [emergency response](../02-emergency-response/README.md). A published schedule gives the operator time to plan before demand arrives. In the [AWS walkthrough](https://aws.amazon.com/blogs/industries/intent-based-nokia-network-slicing-powered-by-amazon-bedrock-enabling-intelligent-adaptive-5g-slicing/), the external events agent uses event and location data to define slice objectives. The slicing policy agent combines those objectives with historical radio parameters and external context to estimate new settings for the venue.
 
 ### Plan your measurements
+
+Use separate acceptance criteria for each service. For example, a broadcast team can measure received video throughput. A payment provider might track transaction completion time. A passing camera test says little about checkout queues.
 
 | Window | Question for the venue operator | Evidence to collect |
 | --- | --- | --- |

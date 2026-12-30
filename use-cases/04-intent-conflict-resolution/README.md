@@ -8,13 +8,15 @@ An energy optimization agent proposes reducing radio power overnight. A service 
 
 [TM Forum's account of the Conflict Management in Intent-Based Networks Phase II Catalyst](https://inform.tmforum.org/research-and-analysis/proofs-of-concept/autonomy-breaks-without-coordination) describes a proof of concept shown at DTW Ignite in 2026. It uses energy savings and service quality to illustrate competing objectives.
 
-## Demonstrated capabilities
+## How the proof of concept handles a conflict
 
 A conflict manager sits between agents and the systems that execute their actions. It checks proposals against existing commitments, available resources, and operator policy. For example, a proposal that risks coverage could apply to fewer cells or move to a quieter period. Structured feedback lets an agent revise and resubmit a rejected proposal.
 
 ## Mapping to this project
 
-[Workshop 4](../../workshop/04-agentic-5g-with-bedrock-agentcore/README.md) uses the same decision point with two uplinks. During an accident, the ambulance must receive at least **5 Mbit/s** and the festival stream must retain at least **1 Mbit/s**. On AWS, three roles share an Amazon Bedrock AgentCore runtime. The local controller checks their proposals before it can limit the festival device's Linux tunnel to 1.2 Mbit/s.
+[Workshop 4](../../workshop/04-agentic-5g-with-bedrock-agentcore/README.md) checks a proposed change against two uplink commitments. During an accident, the ambulance must receive at least **5 Mbit/s** and the festival stream must retain at least **1 Mbit/s**.
+
+In the [live lab](../../workshop/04-agentic-5g-with-bedrock-agentcore/assets/CLOUD.md), the service, RAN, and core roles share one Amazon Bedrock AgentCore Runtime. They read a measurement snapshot through an AgentCore Gateway tool using the Model Context Protocol (MCP). The local controller calls the runtime through the AWS SDK using the runtime's HTTP protocol. It checks the proposals and decides whether to apply a 1.2 Mbit/s cap to the festival device's Linux tunnel.
 
 During an accident with no cap in place, the controller checks three conditions before acting.
 
