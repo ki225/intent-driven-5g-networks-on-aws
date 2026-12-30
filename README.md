@@ -2,6 +2,12 @@
 
 Can a traffic camera deliver at least 1.0 Mbit/s to the city's control center? Build a small 5G network, send a test stream, and use receiver measurements to answer that question. All four workshops use free5GC for the core and free-ran-ue for the gNB and UE.
 
+## Use cases
+
+[Explore five 5G use cases](use-cases/README.md) from operator trials, industry demonstrations, and research. Start with a private 5G request, compare emergency and stadium traffic, or investigate what happens when two services compete for capacity. Each case includes an offline exercise.
+
+## Workshops
+
 | Workshop | What you will do | Time |
 | --- | --- | --- |
 | [1 · Deploy a 5G core on Amazon EC2](workshop/01-5g-core-on-ec2/README.md) | Build a single-host baseline with Docker Compose and test one camera. | 75 min |
@@ -18,3 +24,7 @@ Start with Workshop 1 or 2. For Workshops 3 and 4, reuse the EKS lab from Worksh
 The diagram shows the wider 5GCityVerse design. The CLI labs use one UPF and need no web frontend. See the [single-UE path](workshop/03-intent-driven-5g-with-bedrock/README.md) and [two-UE loop](workshop/04-agentic-5g-with-bedrock-agentcore/README.md) for what you deploy.
 
 ![5GCityVerse on AWS architecture](docs/architecture/5gcityverse-aws.png)
+
+## Further reading
+
+[Intent-Based Nokia Network Slicing Powered by Amazon Bedrock](https://aws.amazon.com/blogs/industries/intent-based-nokia-network-slicing-powered-by-amazon-bedrock-enabling-intelligent-adaptive-5g-slicing/) describes how two agents use event data and network measurements to adjust radio policies for emergency response and large events.
