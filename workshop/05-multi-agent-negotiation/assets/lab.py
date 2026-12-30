@@ -8,7 +8,7 @@ import sys
 import time
 import uuid
 
-from contract import MINIMUM, OWNERS, REQUEST, agreement, eligible, fresh, met, offers, require
+from contract import MINIMUM, OWNERS, RATES, REQUEST, agreement, eligible, fresh, met, require
 
 
 def save(name, value):
@@ -22,11 +22,11 @@ def snapshot(case, observation):
     request = (5100, 1500) if case == "normal" else REQUEST
     return dict(snapshot_id=uuid.uuid4().hex, captured_at=int(time.time()) -
                 (300 if case == "stale" else 0), minimum=list(floors), request=list(request),
-                offers=offers(floors), **observation)
+                **observation)
 
 
 def fixture(before=True, regression=False):
-    rates = (3.9, 3.9) if before else (5.58, 1.55 if regression else 1.59)
+    rates = (3.9, 3.9) if before else (5.48, 1.65 if regression else 1.69)
     loss = (35, 35) if before else (0.3, 3 if regression else 0.4)
     return dict(ran_ready=True, shared_drops=13000 if before else 0,
                 **{k: dict(mbps=r, loss_pct=l, jitter_ms=0.12)
@@ -34,10 +34,13 @@ def fixture(before=True, regression=False):
 
 
 def scripted(s, case):
+    """One fixed teaching example. Live agents choose their own numbers."""
+    first, second, third = [dict(zip(RATES, pair)) for pair in
+                            ((5800, 1400), (5200, 2000), (5500, 1700))]
     rows = [
-        dict(offer="A", ambulance="ACCEPT", festival="COUNTER_B"),
-        dict(offer="B", ambulance="COUNTER_C", festival="ACCEPT"),
-        dict(offer="C", ambulance="ACCEPT", festival="ACCEPT")]
+        dict(offer=first, ambulance="ACCEPT", festival=second),
+        dict(offer=second, ambulance=third, festival="ACCEPT"),
+        dict(offer=third, ambulance="ACCEPT", festival="ACCEPT")]
     if case == "disagree":
         rows[-1]["festival"] = "REJECT"
     return dict(snapshot=s, ran="READY", core="CONTENDED", rounds=rows)
@@ -102,12 +105,13 @@ def run(mode, case, context, report):
     if mode == "smoke":
         return "AGREED"
     if network:
-        key = terms["offer"]
-        if input(f"Type APPLY {context} {key} to run once: ") != f"APPLY {context} {key}":
+        rates = [terms["offer"][key] for key in RATES]
+        approval = f"APPLY {context} {rates[0]} {rates[1]}"
+        if input(f"Type {approval} to run once (ambulance, festival Kbit/s): ") != approval:
             return "CANCELLED"
         if not fresh(s):
             return "REMEASURE"
-        after = network.pair(s["offers"][key], Path("after"))
+        after = network.pair(rates, Path("after"))
     else:
         after = fixture(False, case == "regression")
     save("verification", after)

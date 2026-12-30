@@ -1,22 +1,44 @@
-[Workshop 5](../README.md) · Live setup
+[Workshop 5 · Chapter 04](../README.md#04--give-the-agents-the-same-evidence) · Second pass · Live setup
 
 # Deploy the negotiation agents
 
-Use this page on your second pass after completing the chapter 06 replay and returning to chapter 04. Stay in `CASES5` in the controller terminal. Keep the network terminal, API relay and two UE sessions open. Use the same Region and a lab profile with deployment and controller permissions. See the [Workshop 4 permissions and tool versions](../../04-agentic-5g-with-bedrock-agentcore/assets/CLOUD.md#prerequisites). This path uses an already authorized operator. Never attach controller permissions to the relay or worker roles.
+This page is for your second pass only. Start from [chapter 04](../README.md#04--give-the-agents-the-same-evidence) after you complete the [chapter 06 replay](../README.md#06--follow-a-negotiation). Stay in `CASES5` in the controller terminal. Keep the network terminal, API relay and two UE sessions open. Use the same Region and a lab profile with deployment and controller permissions. See the [Workshop 4 permissions and tool versions](../../04-agentic-5g-with-bedrock-agentcore/assets/CLOUD.md#prerequisites). This path uses an already authorized operator. Never attach controller permissions to the relay or worker roles.
 
 ## 1. Build the two archives
 
-Use Linux or WSL with AWS CLI v2, Python 3.10+, uv, zip and a model approved for regional streaming tool use and temperature zero. The example uses Amazon Nova Pro in `us-east-1`. Check the model ID with the organizer before running a billable test.
+Use Linux or WSL with AWS CLI v2, Python 3.10+, uv, zip and a model approved for regional streaming tool use and temperature zero. This example calls OpenAI gpt-oss-120b directly through Amazon Bedrock in `us-east-1` using your AWS identity. No separate OpenAI API key is needed. Use only a model your lab is authorized to invoke in its Region. Confirm access with the organizer before running a billable test.
+
+Check the local tools first. The block should print no `Missing` or `CRLF` lines.
+
+```bash
+for tool in aws python3 uv zip; do
+  command -v "$tool" >/dev/null || echo "Missing: $tool"
+done
+aws --version
+python3 --version
+if grep -q $'\r' "$W5/assets/package.sh"; then echo "CRLF in package.sh"; fi
+export AWS_PAGER=""
+```
+
+Install any missing tool before continuing. `AWS_PAGER=""` stops the AWS CLI from opening a pager.
+
+A `CRLF` line means that the script has Windows line endings, and Bash fails at `set -euo pipefail`. Clone the repository again into a new directory in the WSL file system with `git clone -c core.autocrlf=false <repository-url>`. From its root, set `W5` and `W4` again as in [chapter 01](../README.md#01--prepare-the-lab). Keep your `CASES5` value and run `cd "${CASES5:?}"`.
+
+Then check the account, Region and model.
 
 ```bash
 aws sts get-caller-identity
 echo "${AWS_REGION:?Use the EKS Region}"
-export MODEL_ID=amazon.nova-pro-v1:0
+export MODEL_ID=openai.gpt-oss-120b-1:0
 aws bedrock get-foundation-model --model-identifier "$MODEL_ID" \
   --query 'modelDetails.[modelLifecycle.status,inferenceTypesSupported]'
 ```
 
 Check the account and Region. Look for `ACTIVE` and `ON_DEMAND`. The smoke test checks actual access. The [package script](package.sh) copies the Workshop 4 signed MCP client into the runtime alongside the [five roles](agent.py). It builds for Linux ARM64, even on an x86 laptop.
+
+For this exact model ID, Workshop 5 sets `reasoning_effort` to `low` and allows up to 2,048 output tokens per model call. This leaves room for a complete structured answer while limiting time spent on reasoning. Other model IDs keep the Workshop 4 settings.
+
+Build the archives. If Python 3.13 is not installed, `uv venv` may download it, which needs network access.
 
 ```bash
 export BUILD5=$(mktemp -d "$HOME/city5-build.XXXXXX")
@@ -36,12 +58,16 @@ export STACK5="city5-${SUFFIX5:?}"
 export BUCKET5="$STACK5-$AWS_REGION"
 RECORD5=$(mktemp "${CASES5:?}/deployment.XXXXXX")
 echo "Private deployment record: ${RECORD5:?}"
-printf 'Region=%s\nStack=%s\nBucket=%s\nBuild=%s\n' \
-  "$AWS_REGION" "$STACK5" "$BUCKET5" "$BUILD5" | tee "$RECORD5"
-aws s3 mb "s3://$BUCKET5" --region "$AWS_REGION"
+printf '%s=%s\n' AWS_REGION "$AWS_REGION" STACK5 "$STACK5" \
+  BUCKET5 "$BUCKET5" BUILD5 "$BUILD5" | tee "$RECORD5"
+unset BUCKET_CREATED
+if aws s3 mb "s3://$BUCKET5" --region "$AWS_REGION"; then
+  BUCKET_CREATED=yes
+  echo "BUCKET_CREATED=$BUCKET_CREATED" | tee -a "$RECORD5"
+fi
 ```
 
-If bucket creation fails, do not use or remove that bucket.
+Continue only if the output includes `BUCKET_CREATED=yes`. If bucket creation fails, do not use or remove that bucket. The record uses the same names as your shell variables, so you can [restore them](#restore-the-variables) later. Do not add credentials to it.
 
 ```bash
 aws s3 cp "$BUILD5/agent.zip" "s3://$BUCKET5/agent.zip"
@@ -71,8 +97,8 @@ TOOL5=$(aws cloudformation describe-stack-resource --stack-name "$STACK5" \
   --logical-resource-id Tool --query StackResourceDetail.PhysicalResourceId --output text)
 SID5=$(aws cloudformation describe-stacks --stack-name "$STACK5" \
   --query 'Stacks[0].StackId' --output text)
-printf 'StackId=%s\nFunction=%s\nTable=%s\nRuntime=%s\n' \
-  "$SID5" "$TOOL5" "$CITY5G_TABLE" "$CITY5G_RUNTIME_ARN" | tee -a "${RECORD5:?}"
+printf '%s=%s\n' SID5 "$SID5" TOOL5 "$TOOL5" CITY5G_TABLE "$CITY5G_TABLE" \
+  CITY5G_RUNTIME_ARN "$CITY5G_RUNTIME_ARN" | tee -a "${RECORD5:?}"
 ```
 
 Check that all four values belong to this deployment. Stop if any are empty or `None`. Keep the values private. An existing operator needs `dynamodb:PutItem` on this table and `bedrock-agentcore:InvokeAgentRuntime` on this runtime and its endpoints. The generated host policy lists the resources. If you lack access, ask the organizer for a lab identity.
@@ -83,13 +109,48 @@ Check that all four values belong to this deployment. Stop if any are empty or `
 python3 -B "$W5/assets/lab.py" smoke
 ```
 
-This uses a fictional snapshot and real, billable agents. No traffic runs. Check that the top-level `snapshot` in `negotiation.json` matches `snapshot.json` and that its ID matches the report's `snapshot_id`. Votes can differ from [the replay](../README.md#06--follow-a-negotiation).
+This uses a fictional snapshot and real, billable agents. No traffic runs. Check that the top-level `snapshot` in `negotiation.json` matches `snapshot.json` and that its ID matches the report's `snapshot_id`. Offers, counteroffers and votes can differ from [the replay](../README.md#06--follow-a-negotiation).
 
-Expect `AGREED` when both owners accept the same offer in the same round. Confirm that `agreement_id` matches the snapshot ID before continuing. A valid `REJECT` ends the negotiation with `ESCALATED` and no agreement file. Review the votes and stop before the live trial. A smoke test produces no receiver verification.
+The last line reports the status. A smoke test produces no receiver verification.
 
-The controller allows a 110-second Runtime read timeout. The 180-second snapshot age limit also includes operator review. A timeout produces `INCONCLUSIVE`. The controller does not restart the negotiation. Within a vote, Strands may ask the model again to obtain a structured answer.
+| Status | Meaning | Next step |
+| --- | --- | --- |
+| `AGREED` | Both owners accepted the same pair in the same round. | Confirm that `agreement_id` matches the snapshot ID, then continue to the live trial. |
+| `ESCALATED` | An owner rejected, three rounds ended without agreement, or a domain check returned `HOLD`. There is no agreement file. | Review the votes in `negotiation.json`. This can be a valid model decision. Do not start the live trial from this result. |
+| `REMEASURE` | The snapshot was more than 180 seconds old when the agreement was checked. | Run the smoke command again. |
+| `INCONCLUSIVE` | The test did not finish. The error is printed above the status. | Follow [the troubleshooting steps](#troubleshoot-an-inconclusive-smoke-test). |
+
+Each new run makes billable model calls. The controller allows a 110-second Runtime read timeout and does not restart the negotiation. In a live trial, the 180-second limit also includes your review. Within a vote, Strands may ask the model again to obtain a structured answer.
+
+One run makes at most 12 role calls: up to 11 for the negotiation and one for a correction. Valid answers do not guarantee an agreement.
+
+### Invalid numbers from an agent
+
+A mediator offer or owner counteroffer can break a numeric rule. The runtime allows one correction per run. It reads the snapshot again with a new call ID and asks the same role in the same round. The model receives the `previous` two rates and the `reason`. For `over_budget`, it also receives the highest festival rate that fits if the ambulance rate stays the same.
+
+The mediator must propose a valid new pair. An owner can submit a new `COUNTER` or explicitly choose `ACCEPT` or `REJECT` for the current pair with both rate fields set to zero. The runtime never converts a failed counteroffer into an acceptance. The diagnostic identifies which rule failed.
+
+| Rule | The proposed pair |
+| --- | --- |
+| `repeated_offer` | Was already offered. |
+| `over_budget` | Totals more than 7,200 Kbit/s. |
+| `outside_limits` | Has a rate below its minimum or above its request. |
+
+The run stops without a correction if `ACCEPT` or `REJECT` carries nonzero rates, the answer is malformed, a read fails or the evidence changes. It also stops if the corrected answer is invalid, or if another numeric error occurs after the one correction.
+
+If a run stops on a numeric rule, keep the logs private and run the smoke command once more. This is a new billable run. If it stops again, report the diagnostic to the organizer and [clean up](../README.md#10--clean-up). Do not relax the limits or edit an agent's rates.
 
 ### Troubleshoot an inconclusive smoke test
+
+Start with the error printed by the controller.
+
+| Error text | Check |
+| --- | --- |
+| `Set CITY5G_TABLE`, `Set CITY5G_RUNTIME_ARN` or `Set AWS_REGION` | [Restore the variables](#restore-the-variables). |
+| `ModuleNotFoundError` | Run `source "$BUILD5/controller/bin/activate"`. |
+| `MaxTokensReachedException` in the Runtime logs | The model reached its output limit before completing its answer. Check the deployed model ID and [Runtime settings](agent.py). The controller cannot use a partial vote. |
+| `AccessDenied` | Check the operator permissions listed in step 2. |
+| A Runtime error or a timeout | Read the logs below. |
 
 For a Runtime error, compare the recent Runtime and Lambda logs. Keep the output private. A missing Lambda log group can mean the request never reached the tool.
 
@@ -102,32 +163,73 @@ aws logs tail "${LOG5:?Check the Runtime log group}" --since 10m --format short
 aws logs tail "/aws/lambda/${TOOL5:?}" --since 10m --format short
 ```
 
-Look for `role`, `round`, `stage`, `reason` and the error type. Round 0 covers the RAN and core checks.
+Look for `role`, `round`, `stage`, `reason` and the error type. Round 0 covers the RAN and core checks. A line with `action=correct` records a correction attempt, not a final failure.
 
 | Stage | Reason | Check |
 | --- | --- | --- |
 | `read` | `gateway`, `tool_status`, `call_id` | Gateway access, Lambda execution and tool response ID |
-| `snapshot` | `decode`, `snapshot_id`, `changed` | Tool response format, saved snapshot ID and values |
+| `snapshot` | `decode`, `snapshot_id`, `changed`, `expired` | Tool response format, saved snapshot ID and values. `expired` means that the snapshot was too old for a correction. It ends as `INCONCLUSIVE`, not `REMEASURE`. |
 | `model` | `structured_output` | Model access, Region and structured response |
-| `vote` | `not_allowed` | The vote must belong to the allowed choices for that role and round. |
+| `vote` | A numeric rule or `not_allowed` | For a numeric rule, see [invalid numbers](#invalid-numbers-from-an-agent). Domain advice must be a listed value. `ACCEPT` and `REJECT` must carry zero rates. |
 
-After correcting the issue, rerun only the smoke command to create a fresh snapshot.
+If a response was truncated, the run ends as `INCONCLUSIVE`. The numeric correction applies only to a complete pair. Never reconstruct missing rates or votes from the logs. After correcting a setup or access issue, rerun only the smoke command to create a fresh snapshot.
 
 [Continue to the live trial →](../README.md#07--review-and-run-the-agreement)
 
 ## 4. Delete the stack and archives
 
-Complete this after [chapter 10](../README.md#10--clean-up) tells you to return here. Export any evidence you need first. If the shell closed, use the private `deployment.*` file in `CASES5` to restore `AWS_REGION`, `STACK5`, `BUCKET5`, `BUILD5`, `SID5`, `TOOL5`, `CITY5G_TABLE`, and `CITY5G_RUNTIME_ARN`. If deployment stopped before recording the stack ID, check the stack's **Resources** and **Events** tabs to recover the ID and physical names. Operate only on resources you created.
+Complete this after [chapter 10](../README.md#10--clean-up) tells you to return here, or after a failed deployment. Export any evidence you need first. Operate only on resources you created.
+
+### Restore the variables
+
+Skip this if your original shell is still open. Otherwise, find your record. Use the `CASES5` path that you saved in chapter 01.
+
+```bash
+ls -d "$HOME"/city5-cases.*
+ls "$HOME"/city5-cases.*/deployment.*
+```
+
+Set `RECORD5` to the one file that belongs to this deployment. The loop reads only the listed names as text. It does not execute the file.
+
+```bash
+RECORD5="$HOME/city5-cases.REPLACE/deployment.REPLACE"
+unset AWS_REGION STACK5 BUCKET5 BUCKET_CREATED BUILD5 SID5 TOOL5 CITY5G_TABLE CITY5G_RUNTIME_ARN RUNTIME5
+while IFS='=' read -r key value; do
+  case $key in
+    AWS_REGION|STACK5|BUCKET5|BUCKET_CREATED|BUILD5|SID5|TOOL5|CITY5G_TABLE|CITY5G_RUNTIME_ARN)
+      printf -v "$key" '%s' "$value"
+      export "$key" ;;
+  esac
+done < "${RECORD5:?}"
+export CASES5=$(dirname "$RECORD5") AWS_PAGER=""
+```
+
+Select your AWS profile or role again. To run the smoke or live command, also set `W5` and `W4` from the repository root as in [chapter 01](../README.md#01--prepare-the-lab), activate `"$BUILD5/controller/bin/activate"`, and return to `CASES5`. For a live run, also [set `KUBECONFIG`, `CTX` and the other Workshop 2 exports again](../README.md#aws-only--prepare-the-network-on-the-second-pass).
+
+### Find what was created
 
 ```bash
 aws sts get-caller-identity
-echo "$AWS_REGION ${STACK5:?} ${BUCKET5:?}"
-aws cloudformation describe-stacks --stack-name "$STACK5" \
+echo "${AWS_REGION:?} ${STACK5:?} ${BUCKET5:?} ${BUCKET_CREATED:-not recorded}"
+aws cloudformation describe-stacks --region "$AWS_REGION" --stack-name "$STACK5" \
   --query 'Stacks[0].[StackId,StackStatus,Outputs]'
 aws s3 ls "s3://$BUCKET5/"
 ```
 
-Match the original stack ID, account, Region, table and bucket. Only after confirming ownership, delete the stack by ID. This deletes every stored snapshot.
+| What you find | What to do |
+| --- | --- |
+| Bucket creation failed | Leave the bucket alone. Go to [local files](#remove-local-files). |
+| The bucket is yours, and the stack `does not exist` | Check the account, Region and CloudFormation console. If you never created the stack, skip to [the bucket](#delete-the-archives-and-bucket). |
+| The stack exists, including a failed or rolled-back stack | Delete the stack, then the bucket. |
+| Access denied or another error | Stop. This does not prove that a resource is absent. |
+
+Delete the bucket only if you created it, shown by `BUCKET_CREATED=yes` or your original terminal output.
+
+### Delete the stack
+
+If `SID5` was not recorded, check the stack's name, creation time, **Resources** and **Events**. Then set `SID5` to its stack ID. Note the physical names, including the function and Runtime, before you delete it.
+
+Match the stack ID, account, Region, table and bucket with your record. Only after confirming ownership, delete the stack by ID. This deletes every stored snapshot.
 
 ```bash
 aws cloudformation delete-stack --stack-name "${SID5:?}"
@@ -136,7 +238,48 @@ aws cloudformation list-stack-resources --stack-name "$SID5" \
   --query 'StackResourceSummaries[].[LogicalResourceId,ResourceStatus]' --output table
 ```
 
-Expect `DELETE_COMPLETE` for all nine resources after a full deployment. Verify the Runtime, its identity, Gateway, function, table, roles and managed policy are absent. On failure inspect stack events before retrying. Remove only the two uploaded objects and the empty lab bucket.
+Expect `DELETE_COMPLETE` for all nine resources after a full deployment. A partial deployment lists fewer. On failure inspect stack events before retrying.
+
+Verify that the Runtime, its identity, Gateway, function, table, roles and managed policy are absent. Check the physical names in the console. You can also check the function and table by name. Each command should report `ResourceNotFoundException`. Skip a command if that resource was never created.
+
+```bash
+aws lambda get-function --function-name "${TOOL5:?}"
+aws dynamodb describe-table --table-name "${CITY5G_TABLE:?}"
+```
+
+Check the Runtime with the boto3 version in your controller environment, because older AWS CLI releases lack this command. If the Runtime ARN was not recorded, first set `RUNTIME5` to the Runtime ID that you noted from the stack. Skip this check if the Runtime was never created.
+
+```bash
+if [[ -n ${CITY5G_RUNTIME_ARN:-} ]]; then RUNTIME5=${CITY5G_RUNTIME_ARN##*/}; fi
+"${BUILD5:?}/controller/bin/python" -I -B - "${AWS_REGION:?}" "${RUNTIME5:?}" <<'PY'
+import sys
+
+import boto3
+from botocore.exceptions import ClientError
+
+region, runtime_id = sys.argv[1:]
+client = boto3.client("bedrock-agentcore-control", region_name=region)
+try:
+    reply = client.get_agent_runtime(agentRuntimeId=runtime_id)
+except ClientError as error:
+    code = error.response["Error"]["Code"]
+    print("ABSENT" if code == "ResourceNotFoundException" else f"UNVERIFIED: {code}")
+else:
+    print(f"STILL PRESENT: {reply['status']}")
+PY
+```
+
+Only `ABSENT` confirms deletion. `AccessDeniedException` or any other error leaves it unverified.
+
+### Delete the archives and bucket
+
+List the bucket first. Run this command on its own and read the result.
+
+```bash
+aws s3 ls "s3://${BUCKET5:?}/"
+```
+
+Continue only if the bucket is yours and the list is empty or shows only `agent.zip` and `tool.zip`. If the command fails or you see any other object, stop and check ownership. Then remove only those two objects and the empty lab bucket.
 
 ```bash
 aws s3 rm "s3://${BUCKET5:?}/agent.zip"
@@ -145,13 +288,31 @@ aws s3 rb "s3://$BUCKET5"
 aws s3api head-bucket --bucket "$BUCKET5"
 ```
 
-Expect a `404` on the last call. A permissions error leaves deletion unverified. Look for the two log groups by their original names.
+Expect a `404` on the last call. A permissions error leaves deletion unverified.
+
+### Delete the log groups
+
+Check each log group separately, even if only the function or the Runtime was created. If a name was not recorded, set `TOOL5` or `RUNTIME5` from the physical names that you noted from the stack. Skip the check for a resource that was never created.
+
+For the function:
 
 ```bash
-RUNTIME5=${CITY5G_RUNTIME_ARN##*/}
-for prefix in "/aws/lambda/${TOOL5:?}" "/aws/bedrock-agentcore/runtimes/${RUNTIME5:?}"; do
-  aws logs describe-log-groups --log-group-name-prefix "$prefix" --query 'logGroups[].logGroupName'
-done
+aws logs describe-log-groups --log-group-name-prefix "/aws/lambda/${TOOL5:?}" \
+  --query 'logGroups[].logGroupName'
 ```
 
-For each confirmed lab group, use `aws logs delete-log-group --log-group-name NAME` with its exact name. Repeat the listing and check that the groups are gone. Run `deactivate`, remove only your recorded build directory and [finish the network cleanup](../README.md#10--clean-up).
+For the Runtime:
+
+```bash
+aws logs describe-log-groups \
+  --log-group-name-prefix "/aws/bedrock-agentcore/runtimes/${RUNTIME5:?}" \
+  --query 'logGroups[].logGroupName'
+```
+
+For each confirmed lab group, use `aws logs delete-log-group --log-group-name NAME` with its exact name. Repeat the listing and check that the groups are gone.
+
+### Remove local files
+
+If the virtual environment is active, run `deactivate`. Remove only your recorded build directory. Keep the deployment record until you have verified every deletion. Then [finish the network cleanup](../README.md#10--clean-up).
+
+**Cleanup is complete when** the stack shows `DELETE_COMPLETE` or was never created, your bucket returns `404` or was never created, the listed resources and log groups are absent, and the local directories are gone.

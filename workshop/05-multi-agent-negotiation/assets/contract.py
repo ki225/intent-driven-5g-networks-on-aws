@@ -4,10 +4,10 @@ import math
 import time
 
 OWNERS = ("ambulance", "festival")
-AUTHORIZED = {"ambulance": ("A", "C"), "festival": ("B", "C")}
+RATES = ("ambulance_kbps", "festival_kbps")
 MINIMUM = (5000, 1000)
 REQUEST = (6000, 6000)
-BUDGET = 7200
+BUDGET = 7200  # Keeps 800 Kbit/s of the 8 Mbit/s lab limit for overhead and variation.
 MAX_AGE = 180
 MAX_ROUNDS = 3
 
@@ -17,14 +17,6 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def offers(minimum=MINIMUM):
-    """Keep 800 Kbit/s of the 8 Mbit/s lab budget for overhead and variation."""
-    return {letter: [rate, BUDGET - rate]
-            for letter, rate in zip("ABC", (6000, 5200, 5600))
-            if all(floor <= value <= want for floor, value, want in
-                   zip(minimum, (rate, BUDGET - rate), REQUEST))}
-
-
 def fresh(s):
     return 0 <= time.time() - s["captured_at"] <= MAX_AGE
 
@@ -32,7 +24,8 @@ def fresh(s):
 def eligible(s):
     if not fresh(s):
         return "REMEASURE"
-    if sum(s["minimum"]) > BUDGET or not s["offers"]:
+    if sum(s["minimum"]) > BUDGET or any(
+            low > high for low, high in zip(s["minimum"], s["request"], strict=True)):
         return "INFEASIBLE"
     if sum(s["request"]) <= BUDGET:
         return "NO_CONFLICT"
@@ -41,9 +34,33 @@ def eligible(s):
     return "NEGOTIATE"
 
 
+class OfferError(ValueError):
+    """A well-formed numeric pair failed a negotiation rule."""
+
+    def __init__(self, reason, message):
+        super().__init__(message)
+        self.reason = reason
+
+
+def check_offer(offer, s, offered):
+    """Validate a proposed or countered pair against the limits and earlier offers."""
+    require(type(offer) is dict and offer.keys() == set(RATES), "Invalid offer fields")
+    rates = [offer[key] for key in RATES]
+    require(all(type(rate) is int for rate in rates), "Rates must be integer Kbit/s")
+    if not all(low <= rate <= high
+               for low, rate, high in zip(s["minimum"], rates, s["request"], strict=True)):
+        raise OfferError("outside_limits", "Rate outside owner limits")
+    if sum(rates) > BUDGET:
+        raise OfferError("over_budget", "Offer exceeds the budget")
+    if offer in offered:
+        raise OfferError("repeated_offer", "Offer repeats an earlier one")
+    return rates
+
+
 def agreement(s, response):
     """Recheck every round locally. A previous vote cannot authorize another offer."""
-    require(response.keys() == {"snapshot", "ran", "core", "rounds"}
+    require(type(response) is dict
+            and response.keys() == {"snapshot", "ran", "core", "rounds"}
             and response["snapshot"] == s, "Snapshot mismatch")
     require(response["ran"] in ("READY", "HOLD") and response["core"] in ("CONTENDED", "HOLD"),
             "Invalid domain advice")
@@ -53,34 +70,23 @@ def agreement(s, response):
         require(not rounds, "Unexpected offer after domain veto")
         return "ESCALATED", None
     require(bool(rounds), "Missing negotiation")
-    used = set()
+    offered = []
     for number, row in enumerate(rounds, 1):
-        require(row.keys() == {"offer", *OWNERS}, "Unexpected negotiation fields")
-        key = row["offer"]
-        require(key in s["offers"] and key not in used, "Unknown or repeated offer")
-        used.add(key)
+        require(type(row) is dict and row.keys() == {"offer", *OWNERS},
+                "Unexpected negotiation fields")
+        rates = check_offer(row["offer"], s, offered)
+        offered.append(row["offer"])
         votes = [row[owner] for owner in OWNERS]
-        for owner, vote in zip(OWNERS, votes):
-            if vote == "REJECT":
-                continue
-            target = key
-            if vote != "ACCEPT":
-                require(isinstance(vote, str) and vote.startswith("COUNTER_"),
-                        "Invalid vote")
-                target = vote.removeprefix("COUNTER_")
-                require(target in s["offers"] and target not in used, "Invalid counteroffer")
-            require(target in AUTHORIZED[owner], f"{owner} cannot authorize offer {target}")
+        for vote in votes:
+            if vote not in ("ACCEPT", "REJECT"):
+                check_offer(vote, s, offered)  # A counteroffer must be a new, valid pair.
         if votes == ["ACCEPT", "ACCEPT"]:
             require(number == len(rounds), "A closed negotiation cannot continue")
-            rates = s["offers"][key]
-            require(rates == offers()[key] and sum(rates) <= BUDGET and
-                    all(type(r) is int and m <= r <= cap
-                        for r, m, cap in zip(rates, s["minimum"], REQUEST)), "Outside policy")
             if not fresh(s):
                 return "REMEASURE", None
             return "AGREED", {
                 "agreement_id": s["snapshot_id"], "status": "AGREED",
-                "rounds": number, "offer": key, "accepted_by": list(OWNERS),
+                "rounds": number, "offer": dict(row["offer"]), "accepted_by": list(OWNERS),
                 "services": {owner: {"minimum_mbps": floor / 1000,
                                      "offered_mbps": rate / 1000}
                              for owner, floor, rate in zip(OWNERS, s["minimum"], rates)}}

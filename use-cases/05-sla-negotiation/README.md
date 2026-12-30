@@ -68,6 +68,6 @@ In the replay, `LIMIT_BACKGROUND` names a predefined action. The report has no c
 
 </details>
 
-[Workshop 5](../../workshop/05-multi-agent-negotiation/README.md) adds counteroffers and tests both owners' accepted rates. It sets aside 0.8 Mbit/s of headroom and checks receiver loss. Its offers differ from this idealized worksheet.
+[Workshop 5](../../workshop/05-multi-agent-negotiation/README.md) lets agents propose and counter with their own numeric rates, then tests the pair both owners accept. It sets aside 0.8 Mbit/s of headroom and checks receiver loss. Unlike this idealized worksheet, it has no preset list of offers.
 
 [Return to all use cases](../README.md)

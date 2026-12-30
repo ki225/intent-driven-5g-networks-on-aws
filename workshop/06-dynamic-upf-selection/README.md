@@ -2,7 +2,7 @@
 
 # Select a UPF for an ambulance video session
 
-The ambulance is leaving the festival. In [Workshop 5](../05-multi-agent-negotiation/README.md), the hospital accepted a 5.6 Mbit/s video stream. Now it receives only 3 Mbit/s. Would another User Plane Function (UPF) help?
+The ambulance is leaving the festival. In [Workshop 5](../05-multi-agent-negotiation/README.md), the hospital negotiated a sender rate for its video stream. In this lab the ambulance sends 5.6 Mbit/s, and the hospital receives only 3 Mbit/s. Would another User Plane Function (UPF) help?
 
 You will compare paths, select a session profile and check which UPF actually delivered the packets. The festival stream stays off during this test. Changing one path cannot tell us whether the festival still meets its agreement.
 
@@ -257,7 +257,7 @@ Central wins after Edge A fails. In `unstable`, Edge A leads by just 0.0133. In 
 
 </details>
 
-**Capstone.** Optionally replace the worksheet with a private Workshop 5 `agreement.json`. Run `lab6 --agreement /absolute/path/to/agreement.json replay congestion`. The CLI checks both owners' C terms and records the source. This exercise carries forward the ambulance floor and offered rate only. A prior agreement gives no authority to start a new trial.
+**Capstone.** Optionally replace the worksheet with a private Workshop 5 `agreement.json`. Run `lab6 --agreement /absolute/path/to/agreement.json replay congestion`. The CLI checks that both owners accepted rates within the Workshop 5 limits and records the source. This exercise carries forward the ambulance floor only. Its probes always offer 5.6 Mbit/s, so they do not verify a different negotiated rate. A prior agreement gives no authority to start a new trial.
 
 In `shared`, all candidates face the same constraint. Return to negotiation or escalate if the owners cannot lower their demands. In `regression`, 4% loss after selection triggers a return to the original path. A live fallback that still misses the SLA requires renegotiation.
 

@@ -18,14 +18,18 @@ def terms(path):
     if not path:
         return "worksheet"
     data = json.loads(Path(path).read_text())
-    expected = {"ambulance": {"minimum_mbps": 5, "offered_mbps": 5.6},
-                "festival": {"minimum_mbps": 1, "offered_mbps": 1.6}}
-    require(data["status"] == "AGREED" and data["offer"] == "C" and
-            data["accepted_by"] == ["ambulance", "festival"] and
-            data["services"] == expected and
-            all(type(rate) in (int, float) for service in data["services"].values()
-                for rate in service.values()),
-            "Use the accepted Workshop 5 C terms")
+    message = "Use an accepted Workshop 5 agreement"
+    floors = {"ambulance": 5, "festival": 1}
+    services, offer = data["services"], data["offer"]
+    require(data["status"] == "AGREED" and data["accepted_by"] == list(floors) and
+            type(offer) is dict and offer.keys() == {name + "_kbps" for name in floors} and
+            all(type(rate) is int for rate in offer.values()) and
+            sum(offer.values()) <= 7200 and services.keys() == floors.keys(), message)
+    for name, floor in floors.items():
+        service, rate = services[name], offer[name + "_kbps"]
+        require(service == {"minimum_mbps": floor, "offered_mbps": rate / 1000} and
+                all(type(v) in (int, float) for v in service.values()) and
+                floor * 1000 <= rate <= 6000, message)
     require(data["mode"] in ("live", "smoke", "replay"), "Unknown agreement origin")
     return "Workshop 5 " + data["mode"]
 

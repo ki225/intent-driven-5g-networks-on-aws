@@ -11,9 +11,11 @@ from policy import CASES, assess, choose, replay, sample, terms, WEIGHTS
 
 
 def agreement_fixture():
-    return dict(status="AGREED", mode="replay", offer="C", accepted_by=["ambulance", "festival"],
-                services={"ambulance": dict(minimum_mbps=5, offered_mbps=5.6),
-                          "festival": dict(minimum_mbps=1, offered_mbps=1.6)})
+    return dict(status="AGREED", mode="replay",
+                offer=dict(ambulance_kbps=5500, festival_kbps=1700),
+                accepted_by=["ambulance", "festival"],
+                services={"ambulance": dict(minimum_mbps=5, offered_mbps=5.5),
+                          "festival": dict(minimum_mbps=1, offered_mbps=1.7)})
 
 
 class Policy(unittest.TestCase):
@@ -68,6 +70,14 @@ class Policy(unittest.TestCase):
             path.write_text(json.dumps(data))
             with self.assertRaises(ValueError):
                 terms(path)
+            for ambulance, festival in [(6000, 1201), (4999, 1000), (6001, 1000)]:
+                data = agreement_fixture()
+                data["offer"] = dict(ambulance_kbps=ambulance, festival_kbps=festival)
+                data["services"]["ambulance"]["offered_mbps"] = ambulance / 1000
+                data["services"]["festival"]["offered_mbps"] = festival / 1000
+                path.write_text(json.dumps(data))
+                with self.subTest(ambulance=ambulance), self.assertRaises(ValueError):
+                    terms(path)
 
 
 class Reports(unittest.TestCase):
@@ -89,7 +99,7 @@ class Reports(unittest.TestCase):
                 self.assertEqual(report["status"], status)
                 self.assertEqual(report["terms"], None if run.returncode else "Workshop 5 replay")
                 if run.returncode:
-                    self.assertIn("Use the accepted Workshop 5 C terms", report["error"])
+                    self.assertIn("Use an accepted Workshop 5 agreement", report["error"])
                     self.assertNotIn("decision", report)
 
 
