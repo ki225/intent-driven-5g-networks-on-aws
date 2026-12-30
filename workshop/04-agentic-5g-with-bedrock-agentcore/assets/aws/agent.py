@@ -62,15 +62,36 @@ def review(snapshot_id, ask):
 
 
 def invoke(payload):
+    return run_roles(payload, CHOICES, PROMPTS, review)
+
+
+def run_roles(payload, choices, prompts, reviewer):
     from typing import Literal
 
+    from pydantic import create_model
+    from strands import Agent
+
+    def review_roles(snapshot_id, model, gateway, tools):
+        def ask(role, message):
+            answer = create_model(f"{role.title()}Answer", snapshot_id=(str, ...),
+                                  **{role: (Literal[choices[role]], ...)})
+            agent = Agent(model=model, system_prompt=prompts[role], tools=tools,
+                          callback_handler=None)
+            result = agent(message, structured_output_model=answer)
+            return agent.messages, result.structured_output.model_dump()
+
+        return reviewer(snapshot_id, ask)
+
+    return with_gateway(payload, review_roles)
+
+
+def with_gateway(payload, handler):
+    """Share model and signed Gateway setup across workshop entry points."""
     import boto3
     import httpx
     from botocore.auth import SigV4Auth
     from botocore.awsrequest import AWSRequest
     from mcp.client.streamable_http import streamablehttp_client
-    from pydantic import create_model
-    from strands import Agent
     from strands.models import BedrockModel
     from strands.tools.mcp import MCPClient
 
@@ -98,15 +119,7 @@ def invoke(payload):
         if not tools:
             raise RuntimeError("Gateway did not offer get_snapshot")
 
-        def ask(role, message):
-            answer = create_model(f"{role.title()}Answer", snapshot_id=(str, ...),
-                                  **{role: (Literal[CHOICES[role]], ...)})
-            agent = Agent(model=model, system_prompt=PROMPTS[role], tools=tools,
-                          callback_handler=None)
-            result = agent(message, structured_output_model=answer)
-            return agent.messages, result.structured_output.model_dump()
-
-        return review(snapshot_id, ask)
+        return handler(snapshot_id, model, gateway, tools)
 
 
 if __name__ == "__main__":

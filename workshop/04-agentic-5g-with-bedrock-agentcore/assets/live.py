@@ -35,7 +35,7 @@ def kubectl(context, *args):
     ).stdout
 
 
-def receiver_sample(raw, ue_ip, receiver_ip, upf_ip, port):
+def receiver_sample(raw, ue_ip, receiver_ip, upf_ip, port, expected_bps=6_000_000):
     """Accept only the receiver summary of a full run that arrived through the UPF."""
     data = json.loads(raw)
     require("error" not in data, f"iperf3 failed: {data.get('error')}")
@@ -43,7 +43,7 @@ def receiver_sample(raw, ue_ip, receiver_ip, upf_ip, port):
     start = data["start"]["timestamp"]["timesecs"]
     profile = data["start"]["test_start"]
     require(type(start) is int and start > 0, "Invalid stream timestamp")
-    require(profile["protocol"] == "UDP" and profile["target_bitrate"] == 6_000_000
+    require(profile["protocol"] == "UDP" and profile["target_bitrate"] == expected_bps
             and profile["duration"] == DURATION and profile["reverse"] == 0,
             "Unexpected traffic profile")
     require(link["local_host"] == ue_ip and link["remote_host"] == receiver_ip

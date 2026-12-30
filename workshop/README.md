@@ -33,3 +33,11 @@ Can an ambulance send video at 5 Mbit/s? Translate the request with Amazon Bedro
 Can an ambulance receive 5 Mbit/s while the festival stream keeps at least 1 Mbit/s? Compare two simultaneous uplinks, inspect the service, RAN and core proposals, and verify when the controller keeps, reverses or declines a change. The lab limits a Linux interface and leaves 5G QoS policy unchanged.
 
 [Start the lab](04-agentic-5g-with-bedrock-agentcore/README.md) · [Network setup](04-agentic-5g-with-bedrock-agentcore/assets/NETWORK.md) · [AgentCore setup](04-agentic-5g-with-bedrock-agentcore/assets/CLOUD.md) · [Cleanup](04-agentic-5g-with-bedrock-agentcore/README.md#12-clean-up-5-min)
+
+## [Workshop 5 · Negotiate service levels with Amazon Bedrock AgentCore](05-multi-agent-negotiation/README.md)
+
+**180 minutes** · Python 3.10+ for replay · Workshop 4 network and a dedicated AgentCore deployment for live runs
+
+Can both owners agree to reduce their sending rates? Inspect competing offers and test the agreement against two throughput minimums and a packet loss limit.
+
+[Start the negotiation](05-multi-agent-negotiation/README.md) · [Deploy the roles](05-multi-agent-negotiation/assets/AWS.md) · [Clean up](05-multi-agent-negotiation/README.md#10--clean-up)
