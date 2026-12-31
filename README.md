@@ -1,8 +1,13 @@
-# Intent-Driven 5G Networks on AWS
+<div align="center">
+  <img src="docs/blog-cover.png" alt="Amazon Bedrock AgentCore agents negotiate scaling and policy updates for a 5G network running free5GC and free-ran-ue on Amazon EKS." width="100%">
+</div>
 
-![Amazon Bedrock AgentCore agents negotiate scaling and policy updates for a 5G network running free5GC and free-ran-ue on Amazon EKS.](docs/blog-cover.png)
+<h1 align="center">Intent-Driven 5G Networks on AWS</h1>
 
-[blog post on AWS Builder Center](https://builder.aws.com/content/3OCt4E8aaanv1VTpnbjxEWzfAfi/build-an-intent-driven-5g-network-with-amazon-bedrock-agentcore-and-free5gc) · [Contributions welcome](https://github.com/ki225/intent-driven-5g-networks-on-aws/issues/new)
+<p align="center">
+  <a href="https://builder.aws.com/content/3OCt4E8aaanv1VTpnbjxEWzfAfi/build-an-intent-driven-5g-network-with-amazon-bedrock-agentcore-and-free5gc">blog post on AWS Builder Center</a> ·
+  <a href="https://github.com/ki225/intent-driven-5g-networks-on-aws/issues/new">Contributions welcome</a>
+</p>
 
 What if we could manage a 5G network simply by describing what we want to achieve?
 
