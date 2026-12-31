@@ -2,6 +2,8 @@
 
 ![Amazon Bedrock AgentCore agents negotiate scaling and policy updates for a 5G network running free5GC and free-ran-ue on Amazon EKS.](docs/blog-cover.png)
 
+[blog post on AWS Builder Center](https://builder.aws.com/content/3OCt4E8aaanv1VTpnbjxEWzfAfi/build-an-intent-driven-5g-network-with-amazon-bedrock-agentcore-and-free5gc) · [Contributions welcome](https://github.com/ki225/intent-driven-5g-networks-on-aws/issues/new)
+
 What if we could manage a 5G network simply by describing what we want to achieve?
 
 In this project, we explore how generative AI and multi-agent systems can help translate service requirements into network actions, negotiate competing demands, and verify whether the network delivers the expected outcomes.
