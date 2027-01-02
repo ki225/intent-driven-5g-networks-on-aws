@@ -54,6 +54,8 @@ In Workshops 4 and 5 the Gateway provides read-only access to measurements. A lo
 
 [Workshop 4 optional snapshot authorization](workshop/04-agentic-5g-with-bedrock-agentcore/assets/POLICY.md) · [Workshop 7 cleanup](workshop/07-agentcore-policy/README.md#10-clean-up)
 
+**Approve a change** · [Workshop 9 · Require approval for 5G traffic changes with Amazon Bedrock AgentCore](workshop/09-agentcore-temporal-policy/README.md) · 180 min. Check recent evidence, ask a second person to review the pair and restore the profile. [Clean up](workshop/09-agentcore-temporal-policy/README.md#11-clean-up)
+
 [Workshop guide](workshop/README.md) · [EC2 cleanup](workshop/01-5g-core-on-ec2/06-cleanup/README.md) · [EKS cleanup](workshop/02-5g-core-on-eks/09-cleanup/README.md) · [Intent lab cleanup](workshop/03-intent-driven-5g-with-bedrock/10-cleanup/README.md) · [Agent lab cleanup](workshop/04-agentic-5g-with-bedrock-agentcore/README.md#12-clean-up-5-min) · [Negotiation cleanup](workshop/05-multi-agent-negotiation/README.md#10--clean-up) · [Selection cleanup](workshop/06-dynamic-upf-selection/README.md#10--clean-up)
 
 ## Further reading

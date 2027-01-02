@@ -1,0 +1,13 @@
+forbid(
+    principal == AgentCore::IamEntity::"arn:${AWS::Partition}:sts::${AWS::AccountId}:assumed-role/${Operator}",
+    action == AgentCore::Action::"traffic___apply_traffic_profile",
+    resource == AgentCore::Gateway::"${Gateway.GatewayArn}"
+)
+when temporal {
+    exists (n: Long).
+        (count for (t: Timepoint).
+            where (formerly within 5m (
+                AgentCore::Action::"traffic___apply_traffic_profile"::request{ eventResource: resource }
+                && tp(t)))) == n
+        && n > 2
+};

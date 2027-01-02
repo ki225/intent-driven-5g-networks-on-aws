@@ -4,6 +4,8 @@ Start with a service requirement, follow the packets through a 5G network, and d
 
 For the authorization path, follow the service request in Workshop 3, inspect the read-only Gateway in Workshop 4 and review the agreement in Workshop 5. Then try Workshop 7 directly. Workshop 6 explores a separate question about UPF selection.
 
+Continue with [Workshop 9 · Require approval for 5G traffic changes with Amazon Bedrock AgentCore](09-agentcore-temporal-policy/README.md) (180 minutes). Replay a revoked approval locally or [test two identities on AWS](09-agentcore-temporal-policy/assets/AWS.md). [Clean up](09-agentcore-temporal-policy/README.md#11-clean-up)
+
 ## [Workshop 1 · Deploy a 5G core on Amazon EC2](01-5g-core-on-ec2/README.md)
 
 **75 minutes** · Basic Linux and Docker experience · One prepared EC2 instance
