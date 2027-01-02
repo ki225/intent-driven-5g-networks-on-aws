@@ -218,7 +218,7 @@ The local `choose` function in [policy.py](assets/policy.py) determines how Edge
 | --- | --- | --- |
 | 5G policy control | Which rules should 5G control plane functions enforce? | The [Policy Control Function (PCF)](https://www.etsi.org/deliver/etsi_ts/123500_123599/123501/18.11.00_60/ts_123501v181100p.pdf#page=527). This exercise leaves PCF rules unchanged. |
 | IAM policy | Which AWS API calls may a principal make? | [Workshop 2](../02-5g-core-on-eks/03-deploy-5g-core/README.md#optional-check-of-your-kubernetes-permissions) also explains Kubernetes permissions. |
-| AgentCore Policy | May this caller invoke a Gateway tool with these arguments? | Workshop 7 uses a separate traffic profile. The selector here runs locally. |
+| AgentCore Policy | May this caller invoke a Gateway tool with these arguments? | [Workshop 7](../07-agentcore-policy/README.md) uses a separate traffic profile. The selector here runs locally. |
 
 </details>
 

@@ -1,0 +1,44 @@
+[
+  {
+    "case": "read", "role": "reader", "action": "get_snapshot",
+    "arguments": {"snapshot_id": "fresh"}
+  },
+  {
+    "case": "reader-write", "role": "reader", "action": "apply_traffic_profile",
+    "arguments": {"snapshot_id": "fresh", "ambulance_kbps": 5500, "festival_kbps": 1700}
+  },
+  {
+    "case": "apply", "role": "operator", "action": "apply_traffic_profile",
+    "arguments": {"snapshot_id": "fresh", "ambulance_kbps": 5500, "festival_kbps": 1700}
+  },
+  {
+    "case": "ambulance-low", "role": "operator", "action": "apply_traffic_profile",
+    "arguments": {"snapshot_id": "fresh", "ambulance_kbps": 4999, "festival_kbps": 1700}
+  },
+  {
+    "case": "festival-low", "role": "operator", "action": "apply_traffic_profile",
+    "arguments": {"snapshot_id": "fresh", "ambulance_kbps": 5500, "festival_kbps": 999}
+  },
+  {
+    "case": "over-budget", "role": "operator", "action": "apply_traffic_profile",
+    "arguments": {"snapshot_id": "fresh", "ambulance_kbps": 5500, "festival_kbps": 1701}
+  },
+  {
+    "case": "unknown-tool", "role": "operator", "action": "reset_network",
+    "arguments": {}
+  },
+  {
+    "case": "direct", "role": "operator", "action": "apply_traffic_profile",
+    "direct": true,
+    "arguments": {"snapshot_id": "fresh", "ambulance_kbps": 5500, "festival_kbps": 1700}
+  },
+  {
+    "case": "stale", "role": "operator", "action": "apply_traffic_profile",
+    "arguments": {"snapshot_id": "stale", "ambulance_kbps": 5500, "festival_kbps": 1700}
+  },
+  {
+    "case": "restore", "role": "operator", "action": "restore_traffic_profile",
+    "initial": {"ambulance_kbps": 5500, "festival_kbps": 1700},
+    "arguments": {}
+  }
+]

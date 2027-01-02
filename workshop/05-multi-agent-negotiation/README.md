@@ -349,7 +349,7 @@ For `INCONCLUSIVE`, inspect the error and any partial evidence. Restore missing 
 
 <details><summary>Show answer</summary>
 
-The two votes and the rate calculation still hold. The operator cannot start the trial with those credentials, so there is no new receiver evidence. Keep the agreement for review and stop. This is a hypothetical access failure, outside the five replay cases above. After cleanup, try the read-only caller in Workshop 7 to see how a Gateway policy can reject a change to a stored profile.
+The two votes and the rate calculation still hold. The operator cannot start the trial with those credentials, so there is no new receiver evidence. Keep the agreement for review and stop. This is a hypothetical access failure, outside the five replay cases above. After cleanup, try the read-only caller in [Workshop 7](../07-agentcore-policy/README.md) to see how a Gateway policy can reject a change to a stored profile.
 
 </details>
 
