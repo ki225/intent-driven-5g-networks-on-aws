@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).with_name("aws")))
 
@@ -22,10 +22,10 @@ def snapshot(scenario="accident"):
     return lab.observe(lab.Replay(scenario), scenario, 1, scenario == "recovery")
 
 
-def transcript(result, status="success", name="snapshots___get_snapshot"):
-    return [{"role": "assistant", "content": [{"toolUse": {"toolUseId": "1", "name": name}}]},
+def transcript(result, status="success", name="snapshots___get_snapshot", call_id="1"):
+    return [{"role": "assistant", "content": [{"toolUse": {"toolUseId": call_id, "name": name}}]},
             {"role": "user", "content": [{"toolResult": {
-                "toolUseId": "1", "status": status,
+                "toolUseId": call_id, "status": status,
                 "content": [{"text": json.dumps(result)}]}}]}]
 
 
@@ -74,6 +74,54 @@ def recorded(fake):
 
 @patch.dict(os.environ, ENV)
 class Cloud(unittest.TestCase):
+    def test_discovery_and_invocation_failures_are_distinct(self):
+        gateway = Mock()
+        gateway.list_tools_sync.return_value = [Mock(tool_name="snapshots___forget_snapshot")]
+        with self.assertRaisesRegex(RuntimeError, "missing from tools/list"):
+            agent.snapshot_tools(gateway)
+        tool_read = Mock(tool_name="snapshots___get_snapshot")
+        gateway.list_tools_sync.return_value.append(tool_read)
+        self.assertEqual(agent.snapshot_tools(gateway), [tool_read])
+        value = snapshot()
+        with self.assertRaisesRegex(RuntimeError, "get_snapshot call failed"):
+            agent.snapshot_read(transcript(value, status="error"), value["snapshot_id"])
+
+    def test_snapshot_read_accepts_consistent_successes_after_error(self):
+        value = snapshot()
+        failed = transcript("access denied", status="error")
+        messages = failed + transcript(value, call_id="2")
+        self.assertEqual(agent.snapshot_read(messages, value["snapshot_id"]), value)
+        messages += transcript(value, call_id="3")
+        self.assertEqual(agent.snapshot_read(messages, value["snapshot_id"]), value)
+
+    def test_snapshot_read_checks_every_success_even_after_error(self):
+        value = snapshot()
+        failed = transcript("access denied", status="error")
+        wrong = dict(value, snapshot_id="0" * 32)
+        changed = dict(value, festival_mbps=value["festival_mbps"] + 1)
+        for reads in ([wrong], [wrong, value], [value, changed], [changed, value]):
+            messages = failed.copy()
+            for number, read in enumerate(reads, start=2):
+                messages += transcript(read, call_id=str(number))
+            with self.subTest(reads=reads), self.assertRaisesRegex(RuntimeError, "requested snapshot"):
+                agent.snapshot_read(messages, value["snapshot_id"])
+
+    def test_unrelated_tool_cannot_supply_a_read_or_a_snapshot_error(self):
+        value = snapshot()
+        unrelated = transcript(value, name="snapshots___forget_snapshot", call_id="2")
+        with self.assertRaisesRegex(RuntimeError, "get_snapshot call failed"):
+            agent.snapshot_read(transcript("failed", status="error") + unrelated, value["snapshot_id"])
+        with self.assertRaisesRegex(RuntimeError, "unrelated"):
+            agent.snapshot_read(transcript("failed", status="error", name="other"), value["snapshot_id"])
+        with self.assertRaisesRegex(RuntimeError, "did not read"):
+            agent.snapshot_read([], value["snapshot_id"])
+
+    def test_unavailable_snapshot_never_produces_votes(self):
+        fake = Fake(error=PermissionError("Snapshot access denied"))
+        with self.assertRaisesRegex(ValueError, "INCONCLUSIVE"):
+            run(fake, snapshot())
+        self.assertEqual(recorded(fake), ["INCONCLUSIVE"])
+
     def test_full_chain_matches_lab_interface(self):
         for scenario, core in (("accident", "LIMIT_BACKGROUND"), ("normal", "HOLD"),
                                ("recovery", "RESTORE")):

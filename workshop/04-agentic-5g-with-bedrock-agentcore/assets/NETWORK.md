@@ -17,6 +17,8 @@ Each UE offers 6 Mbit/s for 30 seconds. A Linux policer on the receiver drops UD
 
 Complete [Workshop 2 through chapter 06](../../02-5g-core-on-eks/06-city-traffic/README.md) on the three-worker lab. If continuing from Workshop 3, finish any measurements and keep the cluster. If you removed it, recreate the Workshop 2 environment first.
 
+If you lost the chart checkout or its `CHARTS` variable, repeat only the first block of [Get the charts](../../02-5g-core-on-eks/03-deploy-5g-core/README.md#1-get-the-charts) in Workshop 2 terminal A. Expect the existing `free5gc` namespace. Keep the running releases and namespace in place.
+
 Use Bash on the same Linux or WSL host, with `kubectl`, Helm 3 and Python 3.10+. Keep the original terminal A, the first UE in B, and any private API relay running. In **Workshop 2 terminal A**, print these settings for the new terminals.
 
 ```bash
@@ -29,7 +31,7 @@ else
 fi
 ```
 
-Paste the printed lines in the **network**, **festival UE**, and **controller** terminals. If you use a role, use the same lab identity for Kubernetes. Leave the controller in Workshop 4's `assets` directory. Start the separate **network terminal** at the repository root. Keep it open through cleanup.
+Save the printed lines privately for reconnection. Paste them in the **network**, **festival UE**, and **controller** terminals. If you use a role, use the same lab identity for Kubernetes. Leave the controller in Workshop 4's `assets` directory. Start the separate **network terminal** at the repository root. Keep it open through cleanup.
 
 ```bash
 W2="$PWD/workshop/02-5g-core-on-eks/assets"
@@ -46,24 +48,36 @@ Stop if this is not your dedicated lab cluster. The operator needs permission to
 
 ## 1. Add the second subscriber
 
-In the [Webconsole](../../02-5g-core-on-eks/05-ran-connectivity/README.md#2-add-the-camera-subscriber), create `208930000000002` using the test authentication material in the pinned UE configuration. Keep only SST `1`, SD `010203` and DNN `internet`. Leave static IPv4 disabled. Stop if this subscriber already belongs to another lab. Check that both test subscriptions and active sessions allow more than 6 Mbit/s uplink each. If a lower rate was provisioned, record the old values before changing the test subscription and re-establish registration and the PDU Session as in Workshop 2. Recheck addresses and routes.
+In the [Webconsole](../../02-5g-core-on-eks/05-ran-connectivity/README.md#2-add-the-camera-subscriber), create `208930000000002` using the test authentication material in the pinned UE configuration. Keep only SST `1`, SD `010203` and DNN `internet`. Leave static IPv4 disabled. Stop if this subscriber already belongs to another lab.
+
+Check the `internet` DNN uplink AMBR on **both** test subscribers. Leave values of at least **6 Mbit/s** unchanged. If the first subscriber's limit is lower, record the original value. Follow [Workshop 3's subscriber recovery steps](../../03-intent-driven-5g-with-bedrock/01-environment-setup/README.md#3-check-the-live-network-aws-only) to remove the old mapping, change the limit and establish a fresh PDU session. Sign out and stop Webconsole forwarding when finished.
 
 ## 2. Install the receiver and the festival UE
 
 ```bash
-# Stop on any error. Do not adopt an existing receiver or Helm release.
-k create -f "$W4/receiver.yaml"
-k rollout status deploy/w4-receiver --timeout=3m
-
-helm --kube-context "$CTX" install festival "$CHARTS/charts/free-ran-ue" -n free5gc \
-  -f "$W2/radio.yaml" --set gnb.enabled=false \
-  --set ue.configmap.name=festival-ue-configmap --wait --timeout 5m
-k patch deploy/festival-freeranue-ue --patch-file "$W4/festival-shaper.yaml"
-k rollout status deploy/festival-freeranue-ue --timeout=3m
-k exec deploy/festival-freeranue-ue -c shaper -- tc -V
+k get deploy w4-receiver festival-freeranue-ue --ignore-not-found
+helm --kube-context "$CTX" list -n free5gc --all --filter '^festival$'
 ```
 
-The patch replaces the festival Pod, so apply it before you start that UE. After a Helm upgrade, verify that the sidecar is still present.
+Expect no matching Deployment or release. Stop on a lookup error or an existing resource. In the **network terminal**, create the receiver and wait for it to become ready.
+
+```bash
+k create -f "$W4/receiver.yaml"
+k rollout status deploy/w4-receiver --timeout=3m
+```
+
+Continue only after the receiver is ready. Install the festival UE and add its traffic shaper. The patch runs only if Helm installs a new release successfully.
+
+```bash
+helm --kube-context "$CTX" install festival "$CHARTS/charts/free-ran-ue" -n free5gc \
+  -f "$W2/radio.yaml" --set gnb.enabled=false \
+  --set ue.configmap.name=festival-ue-configmap --wait --timeout 5m &&
+  k patch deploy/festival-freeranue-ue --patch-file "$W4/festival-shaper.yaml" &&
+  k rollout status deploy/festival-freeranue-ue --timeout=3m &&
+  k exec deploy/festival-freeranue-ue -c shaper -- tc -V
+```
+
+Expect the `tc` version. Stop on any error and inspect the new release and Pod before retrying. The patch replaces the festival Pod, so apply it before you start that UE. After a Helm upgrade, verify that the sidecar is still present.
 
 ## 3. Start both UE sessions
 
@@ -80,12 +94,12 @@ Check `UE Registration finished` and then `PDU session establishment complete` f
 
 ## 4. Route both flows through the UPF
 
-In the **network terminal**, save each route you create in a Bash array. This lets you retry either binding without replacing an existing route.
+### Define the route helpers
+
+In the **network terminal**, define these functions. This block only sets up the shell. The helpers use a Bash array to track which routes belong to this lab.
 
 ```bash
-declare -A owned_routes
 upf() { k exec deploy/free5gc-helm-free5gc-upf-upf -c upf -- "$@"; }
-RX=$(k get pod -l app=w4-receiver -o jsonpath='{.items[0].status.podIP}')
 ue_ip() { k exec "deploy/$1-freeranue-ue" -c ue -- ip -o -4 addr show dev ueTun0 | awk '{split($4,a,"/"); print a[1]}'; }
 nat_rule() { rule=(-s "${1:?}/32" -d "${RX:?}/32" -o eth0 -m comment --comment w4-lab -j MASQUERADE); }
 owns_route() {
@@ -107,12 +121,25 @@ bind_ue() {
   nat_rule "$ip"
   upf iptables -t nat -C POSTROUTING "${rule[@]}" 2>/dev/null || upf iptables -t nat -I POSTROUTING 1 "${rule[@]}"
 }
+```
+
+### Bind the two UEs
+
+Run this block during setup only. If you reopened the terminal for cleanup, [restore the original bindings](#reopen-the-network-terminal) instead.
+
+```bash
+declare -A owned_routes
+RX=$(k get pod -l app=w4-receiver -o jsonpath='{.items[0].status.podIP}')
+echo "Receiver: ${RX:?Expected the Workshop 4 receiver IP}"
 bind_ue fru
 bind_ue festival
 upf iptables -t nat -S POSTROUTING
+declare -p RX owned_routes
 ```
 
-Check each result separately. Each `upf ip route get` must show `upfgtp`. If one fails, check the PDU Session and repeat the Workshop 2 routing checks for that UE. Retry `bind_ue fru` or `bind_ue festival` in the same shell. Stop if you find an unfamiliar route. Confirm two `w4-lab` rules above any broader MASQUERADE rule. Never flush the chain or run these commands on a worker.
+Check each result separately. Each `upf ip route get` must show `upfgtp`. If one fails, check the PDU session and repeat the Workshop 2 routing checks for that UE. Retry `bind_ue fru` or `bind_ue festival` in the same shell. Stop if you find an unfamiliar route. Confirm two `w4-lab` rules above any broader MASQUERADE rule. Never flush the chain or run these commands on a worker.
+
+Save the two printed `declare` lines privately. Each entry in `owned_routes` records the receiver IP and the UE tunnel IP for one release. You will check these addresses before cleanup.
 
 ## 5. Preflight
 
@@ -144,9 +171,17 @@ Check that the UE clocks agree. The two 30-second UDP tests must start within tw
 
 **[Next · Deploy the role agents in section 9](../README.md#9-deploy-the-role-agents-25-min)**. Run the live controller only after the cloud smoke test.
 
+## Reopen the network terminal
+
+If the network terminal closed, restore its settings before removing the cap or cleaning up.
+
+1. Start Bash at the repository root. Paste the saved settings from [Before you start](#before-you-start). Repeat the network terminal block beginning with `W2=` to restore `W4` and `k`. Confirm the original AWS identity, Kubernetes context, and lab Pods.
+2. Run only [Define the route helpers](#define-the-route-helpers). Skip the setup block that calls `bind_ue`.
+3. Paste the two original `declare` lines saved in step 4 into the Bash prompt. These restore the original receiver address and the two recorded bindings without changing the network. If the records are unavailable, stop before deleting any routes or rules and verify ownership against the original lab records.
+
 ## Restore after an interrupted run
 
-Return to the network terminal. Run this while the festival UE and shaper are still available.
+Return to the [network terminal](#reopen-the-network-terminal). Run this while the festival UE and shaper are still available.
 
 ```bash
 (cd "$W4" && python3 -B lab.py restore --live --context "$CTX")
@@ -154,7 +189,7 @@ Return to the network terminal. Run this while the festival UE and shaper are st
 
 ## Manual cleanup
 
-Check the qdisc after restore. If restore failed, delete only the matching lab cap.
+Use the original [network terminal](#reopen-the-network-terminal) or restore its settings first. Check the qdisc after restore. If restore failed, delete only the matching lab cap.
 
 ```bash
 shaper() { k exec deploy/festival-freeranue-ue -c shaper -- tc qdisc "$@" ; }
@@ -164,12 +199,22 @@ fi
 shaper show dev ueTun0
 ```
 
-Then remove the routes and NAT rules while the Pods still exist, using the terminal from step 4:
+Then use the network terminal from step 4. Compare the current receiver and both UE tunnel addresses with your saved bindings. If they changed, stop and inspect the original routes and rules before proceeding.
+
+```bash
+k get pod -l app=w4-receiver -o wide
+ue_ip fru
+ue_ip festival
+declare -p RX owned_routes
+```
+
+Remove the routes and NAT rules only for matching bindings while the Pods still exist.
 
 ```bash
 unbind_ue() {
   local ip route
   ip=$(ue_ip "$1") || return 1
+  [[ ${owned_routes[$1]:-} == "${RX:?}:${ip:?}" ]] || { echo "Check the original binding for $1"; return 1; }
   nat_rule "${ip:?}"
   route=$(k exec "deploy/$1-freeranue-ue" -c ue -- ip route show exact "${RX:?}/32") || return 1
   if [[ -n $route ]]; then
@@ -199,4 +244,4 @@ k get deploy,pods -o wide
 
 Verify that `festival`, its UE Pod, and `w4-receiver` are gone. The festival UE Pod may briefly show `Terminating` even after Helm returns. Repeat `k get deploy,pods -o wide` until the Pod disappears before continuing. Workshop 3 expects exactly one UE Pod.
 
-Delete the second subscriber only if you created it. Restore any first-subscriber settings you changed. Keep the API relay open until Workshop 2 workload cleanup.
+Return to the [Webconsole](../../02-5g-core-on-eks/05-ran-connectivity/README.md#2-add-the-camera-subscriber). Delete the second subscriber only if you created it. Restore any first-subscriber settings you changed. Verify both entries against your initial records, then sign out and stop Webconsole forwarding. Keep the API relay open until Workshop 2 workload cleanup. Continue with [cloud cleanup](CLOUD.md#tear-down).

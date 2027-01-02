@@ -33,6 +33,10 @@ The host also publishes decision count and latency to CloudWatch. The roles shar
 
 DynamoDB and CloudWatch recorded all 17 decisions. We verified deletion of all nine stack resources, the runtime identity, both archives, the bucket, and both lab log groups. Local unit tests use fakes.
 
+Those observations cover the original workflow. The shared template defaults to `SnapshotMode=OFF`. Leave that default in place for Workshop 5.
+
+**Separate Policy run (2027-01-02 UTC)** — In `us-east-1`, we added a Policy Engine and one rule to a dedicated Workshop 4 stack. We [compared both Gateway modes](POLICY.md#observed-results) and ran the live accident with `ENFORCE`. CloudFormation reported `DELETE_COMPLETE` for all 11 resources, including the engine and policy. We confirmed removal of both workload identities, both deployment archives, the bucket, and the Runtime and Lambda log groups. This run did not test tracing or the optional host policy attachment.
+
 ## Prerequisites
 
 - A Linux or WSL Bash shell with AWS CLI v2, Python 3.10+, [uv](https://docs.astral.sh/uv/), and `zip`. The CLI manages deployment and cleanup. The controller invokes AgentCore through boto3.
@@ -40,13 +44,16 @@ DynamoDB and CloudWatch recorded all 17 decisions. We verified deletion of all n
 - Approved access to a regional foundation model that supports Converse tool use, streaming, and temperature zero. For example, check Amazon Nova Pro (`amazon.nova-pro-v1:0`) in `us-east-1`. Inference profiles need a different IAM resource in the template.
 - A deployer role that may manage CloudFormation, IAM roles and policies, Lambda, DynamoDB, S3 and AgentCore, including `s3:GetObject` for the two deployment archives and `iam:PassRole` for the roles in this stack.
 
+If you plan to try the optional Policy exercise, [check CLI support](POLICY.md#check-cli-support) before deployment.
+
 Costs include model tokens for three agents per decision, AgentCore, Lambda, DynamoDB, S3, CloudWatch metrics and logs.
 
 ## Deploy
 
-Use a separate **deployer terminal** in `workshop/04-agentic-5g-with-bedrock-agentcore/assets`. Keep Workshop 2's terminal A and its `STACK` unchanged. Choose your approved deployer profile with `export AWS_PROFILE=your-profile` or use your assigned role. Use the same account and Region as the controller. Adjust the example Region if needed.
+Open a **deployer terminal** at the repository root. Keep Workshop 2's terminal A and its `STACK` unchanged. Choose your approved deployer profile with `export AWS_PROFILE=your-profile` or use your assigned role. Use the same account and Region as the controller. Adjust the example Region if needed.
 
 ```bash
+cd workshop/04-agentic-5g-with-bedrock-agentcore/assets
 export AWS_REGION=us-east-1
 export AWS_DEFAULT_REGION="$AWS_REGION" AWS_PAGER=""
 aws sts get-caller-identity
@@ -62,12 +69,18 @@ Confirm the lab identity and directory. Paste this block in full, then enter you
   SUFFIX=$(python3 -c 'import secrets; print(secrets.token_hex(5))')
   export W4_STACK="city5g-${SUFFIX:?}"
   export BUCKET="$W4_STACK-$AWS_REGION"
-  echo "$W4_STACK $BUCKET ${MODEL_ID:?}"
-  aws s3 mb "s3://$BUCKET" --region "$AWS_REGION"
+  printf 'export AWS_REGION=%q AWS_DEFAULT_REGION=%q W4_STACK=%q SUFFIX=%q BUCKET=%q MODEL_ID=%q\n' \
+    "$AWS_REGION" "$AWS_DEFAULT_REGION" "$W4_STACK" "$SUFFIX" "$BUCKET" "${MODEL_ID:?}"
 }
 ```
 
-Stop if bucket creation fails. Keep the generated names for cleanup. Package the agent from a private Linux staging directory. The copy mode keeps permission changes inside that directory, including when the repository is on a Windows drive.
+Save the printed settings privately with the profile name. To reconnect, return to `assets` with the same deployer identity, paste the saved lines, and verify the account and resources. Never regenerate a suffix or create a second bucket to reconnect.
+
+```bash
+aws s3 mb "s3://${BUCKET:?}" --region "${AWS_REGION:?}"
+```
+
+Stop if bucket creation fails. Package the agent from a private Linux staging directory. The copy mode keeps permission changes inside that directory, including when the repository is on a Windows drive.
 
 ```bash
 # Target the Linux ARM64 runtime even when the management host is x86.
@@ -80,6 +93,12 @@ chmod -R u+rwX,go+rX "${BUILD:?}/pkg" "$BUILD/tool.py"
 (cd "$BUILD/pkg" && zip -qr ../agent.zip .)
 zip -j "$BUILD/tool.zip" "$BUILD/tool.py"
 export CODE_KEY="agent-$SUFFIX.zip" TOOL_KEY="tool-$SUFFIX.zip"
+printf 'export BUILD=%q CODE_KEY=%q TOOL_KEY=%q\n' "$BUILD" "$CODE_KEY" "$TOOL_KEY"
+```
+
+Check that packaging succeeded and save the printed paths in your deployer notes. Then upload both archives.
+
+```bash
 aws s3 cp "$BUILD/agent.zip" "s3://$BUCKET/$CODE_KEY"
 aws s3 cp "$BUILD/tool.zip" "s3://$BUCKET/$TOOL_KEY"
 ```
@@ -92,12 +111,12 @@ aws cloudformation deploy --region "$AWS_REGION" --stack-name "$W4_STACK" \
   --parameter-overrides ModelId="${MODEL_ID:?}" RuntimeName="city5g_$SUFFIX" \
     CodeBucket="$BUCKET" CodeKey="$CODE_KEY" ToolKey="$TOOL_KEY"
 aws cloudformation describe-stacks --region "$AWS_REGION" --stack-name "$W4_STACK" \
-  --query 'Stacks[0].Outputs'
+  --query 'Stacks[0].{ID:StackId,State:StackStatus,Outputs:Outputs}'
 ```
 
-Stop on any failure. Keep this shell and the stack outputs for cleanup. Use a fresh dedicated bucket and a role assigned only to this lab. For [direct code deployment](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-get-started-code-deploy-python.html), the archive puts `agent.py` at its root.
+Stop on any failure. Keep the stack ID and outputs for cleanup. For [direct code deployment](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-get-started-code-deploy-python.html), the archive puts `agent.py` at its root.
 
-In the deployer terminal, record the outputs and Lambda function name. Keep them for cleanup.
+In the **deployer terminal**, run this block to look up the Lambda function and prepare the controller settings. You can repeat it after reconnecting to a running stack. Save both printed lines and label the second one **deployer only**.
 
 ```bash
 output() {
@@ -111,31 +130,35 @@ TOOL_NAME=$(aws cloudformation describe-stack-resource --stack-name "$W4_STACK" 
   --logical-resource-id Tool --query StackResourceDetail.PhysicalResourceId --output text)
 printf 'export AWS_REGION=%q CITY5G_TABLE=%q CITY5G_RUNTIME_ARN=%q\n' \
   "$AWS_REGION" "$CITY5G_TABLE" "$CITY5G_RUNTIME_ARN"
-echo "$TOOL_NAME $HOST_POLICY_ARN"
+printf 'export TOOL_NAME=%q HOST_POLICY_ARN=%q\n' "${TOOL_NAME:?}" "${HOST_POLICY_ARN:?}"
 ```
 
-Use an approved controller identity with the permissions listed in `HostPolicy` in [the template](aws/template.yaml) and the Kubernetes access from section 8. If your WSL profile already provides those permissions, skip attachment. If you have a dedicated management host role for this lab and need the policy, attach it **once** in the deployer terminal. Keep the role name for cleanup. Leave the relay and worker roles unchanged.
+Use an approved controller identity with the permissions listed in `HostPolicy` in [the template](aws/template.yaml) and the Kubernetes access from section 8. If your WSL profile already provides those permissions, skip attachment. If you have a dedicated management host role for this lab and need the policy, attach it **once** in the deployer terminal. Save the printed `HOST_ROLE` line with your deployer settings for cleanup. Leave the relay and worker roles unchanged.
 
 ```bash
 {
   read -rp 'Dedicated management host role name: ' HOST_ROLE
-  aws iam attach-role-policy --role-name "${HOST_ROLE:?}" --policy-arn "${HOST_POLICY_ARN:?}"
+  aws iam attach-role-policy --role-name "${HOST_ROLE:?}" --policy-arn "${HOST_POLICY_ARN:?}" &&
+    printf 'export HOST_ROLE=%q\n' "$HOST_ROLE"
 }
 ```
 
 ## Connect the controller
 
-In the **controller terminal** from section 2, paste the printed `export` line from the deployer. Verify the identity and Kubernetes context from section 8. Create a separate virtual environment under your Linux home directory.
+In the **controller terminal** from section 2, stay in `assets` and paste only the line containing `CITY5G_TABLE` and `CITY5G_RUNTIME_ARN`. Verify the identity and Kubernetes context from section 8. Create a separate virtual environment under your Linux home directory.
 
 ```bash
 aws sts get-caller-identity
 kubectl config current-context
 echo "$CTX $AWS_REGION ${CITY5G_TABLE:?} ${CITY5G_RUNTIME_ARN:?}"
 W4_ENV=$(mktemp -d "$HOME/city5g-env.XXXXXX")
+printf 'export W4_ENV=%q\n' "${W4_ENV:?}"
 uv venv --python 3.13 "${W4_ENV:?}/venv"
 source "$W4_ENV/venv/bin/activate"
 uv pip install 'boto3==1.45.9'
 ```
+
+Save the printed `W4_ENV` path with the controller settings. Keep the environment active for the smoke test, optional probes and live run. To reconnect, restore the controller settings from both guides and run `source "$W4_ENV/venv/bin/activate"` again.
 
 Check the agents with a fictional snapshot before the live run. This calls AWS and incurs model costs, but does not touch the cluster.
 
@@ -154,13 +177,15 @@ The expected answer is below. Model answers can differ; the local policy in `lab
 
 `decide` receives a flat snapshot: `snapshot_id`, `scenario`, `round`, `captured_at`, `limited`, `ambulance_mbps`, `festival_mbps`, `ran_ready` and `shared_drops`. It returns `service`, `ran` and `core`. Otherwise it raises an error, and `lab.py` reports `UNKNOWN`.
 
+After a successful smoke test, [run the live accident](../README.md#10-run-the-live-accident-15-min) or try the optional [snapshot access exercise](POLICY.md) first. The optional rule never grants permission to change a traffic cap.
+
 ## Trace one decision
 
 In the live report choose a `rounds[].snapshot.snapshot_id`. In the DynamoDB console, use a read-authorized observer account to look up that key and then `decision#<snapshot_id>` in the stack table. Compare all three votes with the local report. The acceptance record describes the response even when local policy vetoes the change. Keep the controller role write-only on this table.
 
 In CloudWatch, find `City5G/Agentic` and graph `DecisionLatency` and `Decisions` by status. If the organizer enabled AgentCore observability, locate the runtime session `city5g-<snapshot_id>` and compare its tool calls with the diagram. The aggregate metrics alone cannot identify a single run.
 
-**Exercise** — In the smoke test above, set `shared_drops` to zero in a fresh fictional snapshot before calling `cloud.decide`. Compare the core vote with `lab.policy(snapshot)`. Even unanimous support cannot authorize a cap without evidence of drops. This extra test invokes the model.
+**Optional exercise with additional model charges** — In the smoke test above, set `shared_drops` to zero in a fresh fictional snapshot before calling `cloud.decide`. Compare the core vote with `lab.policy(snapshot)`. Even unanimous support cannot authorize a cap without evidence of drops.
 
 ## If a call is slow or fails
 
@@ -175,12 +200,6 @@ In CloudWatch, find `City5G/Agentic` and graph `DecisionLatency` and `Decisions`
 - Snapshots are written once with a condition and no component updates them. This is an application rule: a principal with `PutItem` could overwrite an item by omitting the condition.
 - Metrics carry a status and latency, never snapshot IDs. The agent code does not print model text. Review AgentCore and Lambda logs before sharing them.
 
-## Test
-
-```bash
-python3 -B test_cloud.py -v
-```
-
 ## Tear down
 
 Use the **deployer terminal**. Confirm the account, Region, exact stack, bucket, and outputs against your saved names. Export any decision records first. Deleting the stack deletes the table. For a partial deployment, perform only the steps for resources you created.
@@ -193,7 +212,32 @@ aws cloudformation describe-stacks --region "$AWS_REGION" --stack-name "$W4_STAC
 aws s3 ls "s3://$BUCKET/"
 ```
 
-**Only if you attached the host policy**, detach it from the recorded role and check that the filtered list is empty.
+### Record the two workload identities
+
+The Gateway and Runtime each have a workload identity in this lab. Record their ARNs **before** deleting the stack. For a partial deployment, check the stack's **Resources** tab and look up only the components that exist. If a component already rolled back, use its saved identity ARN if available.
+
+```bash
+GATEWAY_ID=$(aws cloudformation describe-stack-resource --region "${AWS_REGION:?}" \
+  --stack-name "${W4_STACK:?}" --logical-resource-id Gateway \
+  --query StackResourceDetail.PhysicalResourceId --output text)
+GATEWAY_IDENTITY=$(aws bedrock-agentcore-control get-gateway --region "$AWS_REGION" \
+  --gateway-identifier "${GATEWAY_ID:?}" \
+  --query workloadIdentityDetails.workloadIdentityArn --output text)
+printf 'export GATEWAY_IDENTITY=%q\n' "$GATEWAY_IDENTITY"
+```
+
+```bash
+RUNTIME_IDENTITY=$(aws bedrock-agentcore-control get-agent-runtime --region "${AWS_REGION:?}" \
+  --agent-runtime-id "${CITY5G_RUNTIME_ARN##*/}" \
+  --query workloadIdentityDetails.workloadIdentityArn --output text)
+printf 'export RUNTIME_IDENTITY=%q\n' "$RUNTIME_IDENTITY"
+```
+
+Check that each ARN belongs to the lab account and Region and contains `/workload-identity/`. Save the printed lines privately. A blank value, `None`, or a failed lookup leaves that identity unverified. If your CLI lacks these commands, use an [updated CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) or inspect the lab's Gateway and Runtime details in the AgentCore console and check their identities in AgentCore Identity.
+
+### Delete the stack
+
+**Only if you attached the host policy**, restore the saved `HOST_ROLE` and `HOST_POLICY_ARN` values if needed. Confirm the role and policy belong to this lab, detach the policy, and check that the filtered list is empty.
 
 ```bash
 aws iam detach-role-policy --role-name "${HOST_ROLE:?}" --policy-arn "${HOST_POLICY_ARN:?}"
@@ -208,7 +252,28 @@ aws cloudformation delete-stack --region "$AWS_REGION" --stack-name "${W4_STACK:
 aws cloudformation wait stack-delete-complete --region "$AWS_REGION" --stack-name "$W4_STACK"
 ```
 
-Verify `DELETE_COMPLETE` in the CloudFormation **Deleted** view. Verify the recorded runtime, gateway, Lambda function, and table are absent in their service consoles. Then remove the two uploaded objects and the dedicated bucket.
+Verify `DELETE_COMPLETE` in the CloudFormation **Deleted** view. Confirm removal of the Runtime, Gateway, Lambda function, table, and stack IAM resources in their service consoles. If you enabled Policy, [verify removal of the engine and policy](POLICY.md#clean-up).
+
+### Verify the workload identities
+
+For each recorded ARN, use the name after the final slash. Restore the saved lines first if you changed shells.
+
+```bash
+for identity in "${GATEWAY_IDENTITY:-}" "${RUNTIME_IDENTITY:-}"; do
+  [[ "$identity" == arn:*/workload-identity/?* ]] || continue
+  echo "Checking ${identity##*/}"
+  if aws bedrock-agentcore-control get-workload-identity --region "${AWS_REGION:?}" \
+    --name "${identity##*/}" --query workloadIdentityArn --output text; then
+    echo "Identity still present"
+  fi
+done
+```
+
+For a complete deployment, expect **two** [`ResourceNotFoundException` responses](https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_GetWorkloadIdentity.html), one for each name. A skipped check, access error, or other failure cannot confirm removal. If an identity remains, recheck it in AgentCore Identity and investigate its ownership. Leave shared identities untouched.
+
+### Remove the archives and review the logs
+
+Remove the two uploaded objects and the dedicated bucket.
 
 ```bash
 aws s3 rm "s3://${BUCKET:?}/${CODE_KEY:?}"
@@ -228,4 +293,6 @@ for prefix in "/aws/lambda/${TOOL_NAME:?}" "/aws/bedrock-agentcore/runtimes/${RU
 done
 ```
 
-After reviewing each result, delete only a confirmed lab group using `aws logs delete-log-group --region "$AWS_REGION" --log-group-name NAME`. Repeat the listing and verify the lab groups are gone. CloudWatch metrics expire under the service retention policy. Keep any reports you need, deactivate the controller environment, and remove only the recorded `$BUILD` and `$W4_ENV` directories. Return to [section 12](../README.md#12-clean-up-5-min) for Workshop 2 cleanup.
+After reviewing each result, delete only a confirmed lab group using `aws logs delete-log-group --region "$AWS_REGION" --log-group-name NAME`. Repeat the listing and verify the lab groups are gone. CloudWatch metrics expire under the service retention policy.
+
+Keep any reports you need. In the **controller terminal**, run `deactivate`. Check the saved paths before removing the controller's `$W4_ENV` and the deployer's `$BUILD` directories. Return to [section 12](../README.md#12-clean-up-5-min) for Workshop 2 cleanup.

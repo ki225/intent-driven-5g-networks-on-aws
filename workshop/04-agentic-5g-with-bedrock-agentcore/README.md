@@ -16,7 +16,7 @@ Everything runs from the command line. There is no frontend.
 | Offline replay (sections 1–7, about 100 min) | Python 3.10+ | The real controller and local policy with **fictional** measurements and prepared role proposals. No cluster or AWS calls. |
 | Live lab (all sections, 180 min) | A [Workshop 2](../02-5g-core-on-eks/README.md) environment, plus the [network](assets/NETWORK.md) and [cloud](assets/CLOUD.md) setup | Two UE uplinks, receiver measurements, and role agents on AWS. |
 
-The time estimate excludes creating the Workshop 2 cluster. Live costs can include EKS, data transfer, model tokens, and AgentCore usage. Check the [AWS Pricing Calculator](https://calculator.aws/) and complete section 12 even if you leave early.
+The estimate covers hands-on time. Allow extra time to create and clean up the Workshop 2 cluster and to wait for AWS resource deletion. Live costs can include EKS, data transfer, model tokens, and AgentCore usage. Check the [AWS Pricing Calculator](https://calculator.aws/) and complete section 12 even if you leave early.
 
 ## Schedule
 
@@ -55,6 +55,11 @@ flowchart TD
 
 The agents only choose words from a fixed list. They never write commands.
 
+**Who can do what?** On AWS the three specialists share one Runtime IAM role.
+The Gateway exposes one read-only tool, `get_snapshot`. The optional
+[snapshot exercise](assets/POLICY.md) restricts that read. Only the local
+controller can apply or restore the traffic cap in this workflow.
+
 | Role | Allowed proposals |
 | --- | --- |
 | `service` | `PROTECT`, `RELEASE`, `HOLD` |
@@ -72,7 +77,13 @@ The controller caps the background stream only when **all** of these are true:
 
 Before a cap, the festival stream must be **above** 1 Mbit/s to leave room for the change. After the cap, **exactly** 1 Mbit/s meets its minimum. Restoring needs `RELEASE` and `RESTORE`. The controller records the RAN vote but does not require `CLEAR` to restore the default state.
 
-**Checkpoint:** all three agents propose a cap, but `shared_drops` is 0. What happens? (Nothing changes. The evidence does not show that the shared limit is the problem.)
+**Checkpoint** — All three agents propose a cap, but `shared_drops` is 0. What happens?
+
+<details><summary>Show answer</summary>
+
+Nothing changes. The evidence does not show that the shared limit is the problem.
+
+</details>
 
 ## 2. Run the tests (10 min)
 
@@ -104,13 +115,17 @@ flowchart LR
 
 N1 is the logical UE–AMF NAS relationship. The simulated gNB carries the signalling over N2. N3 carries user traffic between the gNB and UPF. N4 is the SMF–UPF control interface. Both iperf3 servers and the shared policer live in one Pod on the DN side of N6. The controller caps only the festival UE tunnel, before traffic reaches the gNB.
 
-Compare the following Release 18 procedures with the [Workshop 3 reference diagram](../03-intent-driven-5g-with-bedrock/README.md#3gpp-background-and-accuracy-limits).
+Trace the permissions separately from the packets. The controller writes the
+snapshot and invokes Runtime. Runtime signs the Gateway request. The Gateway
+role invokes Lambda, whose role can read the table. The controller uses its
+own Kubernetes context for `tc`. A Gateway rule cannot intercept this last step.
+
+Compare the following Release 18 procedures with the [Workshop 3 references](../03-intent-driven-5g-with-bedrock/README.md#3gpp-background-and-accuracy-limits).
 
 - TS 23.501 §4.2.3: the non-roaming reference architecture.
 - TS 23.501 §5.7: the QoS model. Compare it with this lab's `tc` cap. The lab uses the existing session QoS Flow and assigns no dedicated one to the ambulance.
 - TS 23.502 §4.2.2.2: UE registration.
 - TS 23.502 §4.3.2.2: UE-requested PDU session establishment. Both UEs need a session before they can upload.
-
 - [TS 23.503 §6.3.1](https://www.etsi.org/deliver/etsi_ts/123500_123599/123503/18.11.00_60/ts_123503v181100p.pdf#page=127) describes PCC rules. Dynamic PCC rules go from PCF to SMF. This experiment sends no PCC request and changes no QoS Flow. Ambulance and festival are synthetic application labels.
 
 The measurements have limits:
@@ -176,9 +191,15 @@ In each round entry:
 
 A round with only a `snapshot` means the agent response was rejected or the agent call failed. Look in `incidents`.
 
+The report's `policy` field comes from `lab.py`. A Gateway authorization decision
+concerns a tool call. In the optional lab, inspect [Policy metrics and any enabled traces](assets/POLICY.md#inspect-the-evidence).
+An allowed read can still lead to a local decision to leave the network alone.
+
 `mode` is `replay` for simulated data and `live` for measured data. Never present a replay report as network evidence.
 
 ## 6. Replay the cases that must not change anything (15 min)
+
+Run the examples interactively. The `unknown` case here and `regression` in section 7 deliberately return exit code 1. Check each report before continuing.
 
 ```bash
 python3 -B lab.py replay normal
@@ -198,6 +219,8 @@ Zero would count as a measured shortfall and could trigger a cap on another user
 
 </details>
 
+**What if an agent cannot read a snapshot?** Open [test_cloud.py](assets/test_cloud.py) and find `test_unavailable_snapshot_never_produces_votes` from section 2. The test simulates a permission error when the host calls Runtime. The host records `INCONCLUSIVE` and issues no votes. To identify the source of a real denial, check the Gateway decision in the [optional exercise](assets/POLICY.md#inspect-the-evidence).
+
 ## 7. Replay recovery and regression (15 min)
 
 ```bash
@@ -209,29 +232,38 @@ python3 -B lab.py replay regression
 
 `regression` is the replay name. Its snapshot uses the `accident` scenario so the controller can apply the same policy. The simulated ambulance receiver then reports 2.1 Mbit/s. The controller records a `REGRESSION` incident, removes the cap, measures again, and reports `ROLLED_BACK` (exit code 1). It does not retry.
 
-Offline-only learners can continue with sections 11 and 12. The nonzero exit codes above are expected. If your shell uses `set -e`, run those examples interactively.
+Offline-only learners can continue with [section 11](#11-interpret-failures-5-min) and [cleanup](#12-clean-up-5-min).
 
 ## 8. Prepare the live network (30 min)
 
-Open a separate setup shell at the repository root. Follow [assets/NETWORK.md](assets/NETWORK.md) and keep that shell for cleanup. Finish its checks before continuing:
+Keep the Workshop 2 terminals open, including the API relay if you use one. Use the same Linux or WSL host for these steps. Open new terminals as each guide requests them.
+
+| Terminal | Purpose |
+| --- | --- |
+| Workshop 2 A and B | A holds the original environment for cleanup. B runs the ambulance UE. |
+| Controller from section 2 | Stay in `assets`. Activate the controller virtual environment in section 9 and use it through section 10. |
+| Network | Start at the repository root. Install the receiver, manage the routes, and keep the shell open for cleanup. |
+| Festival UE | Run the second UE while both streams are measured. |
+| Deployer | In section 9, start at the repository root. Deploy and remove the AWS resources here. |
+
+Follow [the network guide](assets/NETWORK.md) and check these conditions before continuing.
 
 - Both UEs have their own PDU session and reach their receivers.
 - The shared 8 Mbit/s policer is in place.
 - The background cap is off. This is the default state.
 
-Note your Kubernetes context name:
-
-```bash
-kubectl config current-context
-```
-
 ## 9. Deploy the role agents (25 min)
 
 Follow [assets/CLOUD.md](assets/CLOUD.md) to deploy the agents in a separate shell and run a smoke test from the controller terminal in `assets`. The smoke test uses a fictional snapshot and real model calls. Continue after validating the response.
 
+**Optional, 30–45 extra minutes.** After the smoke test, try
+[Restrict access to network snapshots](assets/POLICY.md). You can also go
+straight to section 10. IAM authenticates the caller in both paths. The
+optional Policy Engine additionally checks which snapshot the caller requests.
+
 ## 10. Run the live accident (15 min)
 
-Check that this shell uses the same Workshop 2 kubeconfig and dedicated context as the setup shell. Stop if they differ.
+Return to the **controller terminal** in `assets` with the [virtual environment](assets/CLOUD.md#connect-the-controller) active. Check that it uses the same Workshop 2 kubeconfig and dedicated context as the network terminal. Stop if they differ.
 
 ```bash
 kubectl config current-context
@@ -252,9 +284,11 @@ The command asks you to type `APPLY <context>`. Any other input cancels with not
 4. Rolls back if either receiver misses its target or the gNB loses readiness.
 5. If both targets were met, runs recovery: releases priority, removes the cap, and measures again.
 
-A successful report has `"status": "SATISFIED"`, `"recovery": "RESTORED"`, and `"limited": false`. `SATISFIED` describes the measurement taken while the cap was on. The cap is gone when the command exits.
+When both receivers meet their targets under the cap and recovery succeeds, expect `"status": "SATISFIED"`, `"recovery": "RESTORED"`, and `"limited": false`. `SATISFIED` describes the measurement taken while the cap was on.
 
-The accident and recovery phases each allow three decision rounds. A recovery disagreement produces a nonzero exit even if the earlier accident trial passed.
+If both targets already pass, expect `NO_ACTION`. If three rounds end without an agreed, permitted change, expect `ESCALATED`. In either case, keep the result and inspect the evidence. The baseline can vary from run to run.
+
+The accident and recovery phases each allow three decision rounds. A recovery disagreement produces a nonzero exit even if the earlier accident trial passed. Use a snapshot ID from the report to [trace one decision](assets/CLOUD.md#trace-one-decision).
 
 ### Check what each stream lost
 
@@ -298,17 +332,26 @@ Both capped samples met the rate targets. Yet the festival receiver reported **1
 
 If `recovery` is `ESCALATED` while the status is `SATISFIED`, the agents did not agree to release. Cleanup removed the cap anyway, without a verification measurement.
 
+For a failed read, check the caller's IAM permission to invoke the Gateway,
+then the tool listing and actual call. A missing tool can indicate a target or
+discovery problem. A listed tool can still be denied for a particular input.
+If you enabled Policy, check its decision metrics. A trace, when enabled, can
+confirm the outcome of a specific request. A completed read followed by
+`NOT_ACTIONABLE` points to the local check in section 1.
+
 ## 12. Clean up (5 min)
 
-Offline learners only need to review their local reports. For live runs, cleanup runs automatically after errors and Ctrl+C. It cannot run if the process is killed or the host loses power or connectivity. After a live run, remove any remaining cap. This command is safe to repeat:
+The five minutes cover hands-on work. Stay until AWS finishes deleting the resources and you have verified removal. Budget additional time for Workshop 2 cleanup.
+
+Offline learners only need to review their local reports. For live runs, the controller attempts to remove the traffic cap after errors and **Ctrl+C**. If the process is killed or loses connectivity, the cap can remain. While the festival UE and shaper still run, remove any remaining cap from the controller terminal. This command is safe to repeat.
 
 ```bash
 python3 -B lab.py restore --live --context "${CTX:?}"
 ```
 
-Then:
+Complete the steps for the resources you created, including any partial deployments.
 
-1. Follow the cleanup steps in [NETWORK.md](assets/NETWORK.md) to stop the senders and remove the shared policer.
-2. Follow the cleanup steps in [CLOUD.md](assets/CLOUD.md) to remove the agents and permissions.
+1. Follow [network cleanup](assets/NETWORK.md#manual-cleanup) to remove the test routes, stop the senders, and remove the shared policer.
+2. Follow [cloud cleanup](assets/CLOUD.md#tear-down) to remove the agents and permissions. If you enabled the [snapshot exercise](assets/POLICY.md#clean-up), also verify removal of its engine and policy.
 3. Keep or delete your `report-*.json` files. Live reports contain your context name and may contain error details, so review them before sharing.
 4. If you no longer need the cluster, complete [Workshop 2 cleanup](../02-5g-core-on-eks/09-cleanup/README.md).
