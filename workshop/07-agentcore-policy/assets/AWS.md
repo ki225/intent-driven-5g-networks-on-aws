@@ -141,6 +141,22 @@ gateway7 ENFORCE
 
 Expect `READY`, an engine ARN ending in the `EngineId` output and mode `ENFORCE`. Stop if any value differs.
 
+### Prepare for tracing
+
+**Optional, 5 min.** Can you tell which rule stopped a single write? For this
+exercise use a sandbox where an administrator has already enabled CloudWatch
+Transaction Search. You need permission to configure tracing on this Gateway
+and query `aws/spans`. Trace ingestion, storage and queries can incur charges.
+If any prerequisite is missing, continue to step 3 with metrics and the signed
+probe. Leave the trace results unverified.
+
+1. Record the full Gateway ID printed by `gateway7 ENFORCE` and the Region.
+2. In the AgentCore console, open **Gateways** and select that ID. Record the
+   current [Tracing setting](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-configure.html).
+   If it is off, choose **Tracing → Edit → Enable → Save** for this Gateway.
+3. Keep the probe output private. Record the UTC window for each mode. Do
+   [the trace exercise](#trace-the-two-callers) after the last enforcement probe.
+
 ## 3. Test enforcement
 
 The probe signs both listing and invocation requests with
@@ -223,9 +239,79 @@ Both roles received `AccessDeniedException` on direct Lambda dry runs. In enforc
 
 Why did five requests reach Lambda in `LOG_ONLY`? The Gateway recorded a denial and still forwarded the reader's restore. It succeeded. After we restored `ENFORCE`, the same request returned `DENIED`. The operator then removed the override. With no `profile` item in DynamoDB, the tool returned its default 6,000/6,000 Kbit/s.
 
-We did not enable tracing. If your administrator already configured it, look for `aws.agentcore.policy.authorization_decision` and `aws.agentcore.policy.determining_policies` in `aws/spans`. Ordinary Gateway logs do not contain authorization decisions. See [Policy metrics and traces](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-policy-metrics.html).
+We did not enable tracing for the run above. The next exercise uses the
+[documented Policy span fields](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-policy-metrics.html).
+Ordinary Gateway application logs omit authorization decisions.
+
+### Trace the two callers
+
+**Optional, 15 min.** If you [prepared for tracing](#prepare-for-tracing),
+open CloudWatch **Logs Insights** in the same Region. Select `aws/spans` and
+the UTC window for the first `ENFORCE` probe. Choose Logs Insights QL. Replace
+`GATEWAY_ID` with the full ID from step 2, including its suffix.
+
+**What did each caller see?** Run this query. Look for the list containing
+`traffic___apply_traffic_profile`. Which other tool distinguishes the operator?
+
+```text
+fields jsonParse(@message) as s
+| filter s.attributes.`aws.agentcore.policy.target_resource.id` = "GATEWAY_ID"
+| filter ispresent(s.attributes.`aws.agentcore.policy.allowed_tools`) or ispresent(s.attributes.`aws.agentcore.policy.denied_tools`)
+| fields jsonStringify(s.attributes.`aws.agentcore.policy.allowed_tools`) as allowed,
+         jsonStringify(s.attributes.`aws.agentcore.policy.denied_tools`) as denied
+| sort @timestamp asc
+| display @timestamp, s.traceId, allowed, denied
+| limit 50
+```
+
+Compare the two `tools/list` results with the probe. Look for
+`traffic___restore_traffic_profile` alongside apply. An empty array means
+the list was empty. Zero rows leave discovery unverified.
+
+**Which write reached Lambda?** Run the second query with the same ID.
+Compare the reader's apply, the operator's low rate and the extra 1 Kbit/s.
+
+```text
+fields jsonParse(@message) as s
+| filter s.attributes.`aws.agentcore.policy.target_resource.id` = "GATEWAY_ID"
+| filter ispresent(s.attributes.`aws.agentcore.policy.authorization_decision`)
+| fields s.attributes.`aws.agentcore.gateway.policy.mode` as mode,
+         s.attributes.`aws.agentcore.policy.authorization_decision` as decision,
+         s.attributes.`aws.agentcore.policy.authorization_reason` as reason,
+         jsonStringify(s.attributes.`aws.agentcore.policy.determining_policies`) as policies
+| sort @timestamp asc
+| display @timestamp, s.traceId, s.attributes.`aws.request.id`, mode, decision, reason, policies
+| limit 100
+```
+
+Open a matching trace. Check the Gateway span for `tool.name` and
+`aws.request.id` if the policy span lacks them. Match the ID to the probe's
+`request_id` when both are available. A trace can contain several calls.
+If the IDs are missing or differ, keep the caller attribution unverified.
+Timestamps alone cannot separate rapid calls.
+
+1. Find a denial. Compare a missing permit with the explicit rate restriction.
+   A denial can have no determining policy. Use the reason and the
+   [rules](POLICIES.md) together.
+2. Find an allowed call. Check its tool result and the probe's readback.
+   The backend can still reject the pair.
+3. Change the window to `LOG_ONLY`. Record the value you actually find for
+   the reader's restore, if available. Compare the mode totals with the
+   successful restore. Keep missing or deferred decisions separate from
+   `ALLOW` and `DENY`.
+
+**No rows?** Check the Region, ID, time range and delivery setting. In a
+private sandbox, inspect a lab span to confirm the exact value of
+`aws.agentcore.policy.target_resource.id` before retrying the filter. Allow
+time for ingestion. Keep the metrics and probe results even if no spans
+arrive. Finish [the troubleshooting cases](../README.md#which-check-stopped-the-change).
 
 ## 6. Clean up
+
+If you enabled tracing in step 2, return the dedicated Gateway's **Tracing**
+setting to its original state before deleting the stack. Check that the
+change took effect, including after an interrupted exercise. Leave Transaction
+Search and the shared `aws/spans` group alone. Existing spans can outlive the stack.
 
 Check the account, stack ARN, table, Gateway, engine and bucket against your recorded values. Save the list of physical resources, the Gateway workload identity ARN from step 2 and any evidence you need before deletion.
 

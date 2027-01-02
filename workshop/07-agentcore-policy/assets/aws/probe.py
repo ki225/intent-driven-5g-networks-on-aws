@@ -57,13 +57,19 @@ def client(region, url, session, role="Caller"):
                      "MCP-Protocol-Version": MCP_VERSION})
         signer.add_auth(request)
         response = transport.send(request.prepare())
+        request_id = (response.headers.get("x-amzn-requestid")
+                      or response.headers.get("x-amz-request-id") or "unavailable")
         if response.status_code != 200:
-            raise RuntimeError(f"HTTP {response.status_code}: {response.content[:500]!r}")
+            raise RuntimeError(f"HTTP {response.status_code}, request_id {request_id}")
         payload = response.content.decode("utf-8")
         if response.headers.get("content-type", "").startswith("text/event-stream"):
             payload = next(line[5:].strip() for line in payload.splitlines() if line.startswith("data:"))
-        result = unpack(json.loads(payload))
-        print(datetime.now(timezone.utc).isoformat(timespec="seconds"), role, name, arguments, "=>", result)
+        try:
+            result = unpack(json.loads(payload))
+        except (RuntimeError, ValueError, KeyError, IndexError) as exc:
+            raise RuntimeError(f"Gateway request_id {request_id}: {exc}") from exc
+        print(datetime.now(timezone.utc).isoformat(timespec="milliseconds"), role, name, arguments,
+              "=>", result, "request_id", request_id)
         return result
 
     return invoke

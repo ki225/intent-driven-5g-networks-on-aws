@@ -16,6 +16,8 @@ the stored profile separately.
 | Second pass · Full lab, about 175 min including replay | [Dedicated AWS sandbox](assets/AWS.md) | Follow steps 1–6 in the AWS guide. Test signed MCP calls, Cedar policies on AgentCore Gateway, Lambda and a disposable DynamoDB table. |
 
 The chapter times cover both passes. Allow extra time for AWS to provision and delete resources.
+With **35 extra minutes** (210 total), [trace the two callers](assets/AWS.md#prepare-for-tracing).
+Decide before the first AWS probe. You need a sandbox with CloudWatch Transaction Search enabled.
 
 > **Lab validation.** We ran replay and tested the AWS path in `us-east-1`
 > on 2027-01-02 (UTC). We verified signed requests in both Gateway modes
@@ -84,7 +86,9 @@ The table describes access in enforcement mode (`ENFORCE`).
 
 Predict what the Gateway can decide during `tools/list`. It knows the caller
 and available actions. It will only see the proposed rates at `tools/call`.
-A visible tool can still reject the request.
+[Discovery filtering](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/use-gateway-with-policy.html)
+describes what the client sees. A client can also call a tool by name. Check the signed call
+even if you already know which tools appeared in the list.
 
 ## 03. Locate the Policy Engine
 
@@ -230,6 +234,22 @@ Even a successful write records only the requested rates. To verify delivery,
 measure the receiver's throughput and packet loss over the trial.
 
 </details>
+
+### Which check stopped the change?
+
+**Optional, 15 min of the extra 35.** Cover the last column. A colleague says
+“the rates stayed the same.” Which piece of evidence would you ask for next?
+Use the cases in chapter 07 or the [trace exercise](assets/AWS.md#trace-the-two-callers).
+
+| Observation | Check next | What it tells you |
+| --- | --- | --- |
+| The direct Lambda dry run returns `AccessDeniedException` | Did the request use the Gateway? | IAM blocked the direct path. There is no Cedar decision for that call. |
+| The reader cannot find the write tool | Compare both lists, then check the reader's signed apply in `ENFORCE` | The list describes discovery. The denied call confirms enforcement. |
+| The operator can see the tool but 4,999/1,700 fails | Compare the call with 5,500/1,700 | The first ambulance rate breaks the Cedar floor. |
+| The operator adds 1 Kbit/s to the festival rate and gets `OVER_BUDGET` | Add the two rates and check the backend result | Each rate fits individually. The backend rejects 7,201 Kbit/s. |
+
+**One more case.** The reader restores the profile despite a deny decision.
+Which mode would explain both observations? Check chapter 08 before changing a rule.
 
 ## 10. Clean up
 

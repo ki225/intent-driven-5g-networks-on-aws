@@ -109,17 +109,31 @@ class DeploymentTests(unittest.TestCase):
             send.return_value = SimpleNamespace(status_code=200, headers={},
                                                 content=b'{"result":{"tools":[]}}')
             invoke("list")
+            send.return_value.headers["x-amzn-requestid"] = "call-2"
             send.return_value.content = b'{"result":{"structuredContent":{"status":"OK"}}}'
             invoke("get_snapshot", snapshot_id="fresh")
         self.assertEqual(send.call_count, 2)
         self.assertEqual([entry.args[1:3] for entry in log.call_args_list],
                          [("Reader", "list"), ("Reader", "get_snapshot")])
         self.assertTrue(all(entry.args[0].endswith("+00:00") for entry in log.call_args_list))
+        self.assertEqual([entry.args[-1] for entry in log.call_args_list], ["unavailable", "call-2"])
         for call, method in zip(send.call_args_list, ("tools/list", "tools/call")):
             request = call.args[0]
             self.assertEqual(json.loads(request.body)["method"], method)
             self.assertIn(request.headers["MCP-Protocol-Version"], (MCP_VERSION, MCP_VERSION.encode()))
             self.assertIn("mcp-protocol-version", str(request.headers["Authorization"]))
+
+    @unittest.skipUnless(find_spec("botocore"), "Install boto3 to test signed MCP requests")
+    def test_gateway_failure_identifies_request(self):
+        from botocore.credentials import Credentials
+        session = SimpleNamespace(get_credentials=lambda: Credentials("test", "test"))
+        with patch("botocore.httpsession.URLLib3Session.send") as send:
+            invoke = client("us-east-1", "https://example.invalid/mcp", session)
+            for code in (403, 200):
+                send.return_value = SimpleNamespace(status_code=code, headers={"x-amz-request-id": "call-3"},
+                                                    content=b'{"error":{"message":"failed"}}')
+                with self.subTest(code=code), self.assertRaisesRegex(RuntimeError, "request_id call-3"):
+                    invoke("list")
 
     def test_tool_response_is_distinct_from_gateway_denial(self):
         rejection = {"status": "REJECTED", "reason": "OVER_BUDGET"}

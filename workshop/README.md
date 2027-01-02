@@ -58,6 +58,8 @@ Would switching paths improve ambulance video? Compare receiver measurements, se
 
 **175 minutes** · Python 3.10+ for replay · Separate AWS sandbox for the live lab · No cluster needed
 
+**Optional, 35 extra minutes.** [Trace the two callers](07-agentcore-policy/assets/AWS.md#prepare-for-tracing) in CloudWatch. Start before the first signed request.
+
 Can a reader apply the same rates as an operator? Change the caller, the rates and the age of the evidence one at a time. Trace each outcome through IAM, AgentCore Gateway and the backend. Compare logging with enforcement and restore the lab profile.
 
 [Start the lab](07-agentcore-policy/README.md) · [Read the rules](07-agentcore-policy/assets/POLICIES.md) · [Deploy on AWS](07-agentcore-policy/assets/AWS.md) · [Clean up](07-agentcore-policy/README.md#10-clean-up)
