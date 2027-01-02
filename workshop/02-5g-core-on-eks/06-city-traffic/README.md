@@ -6,9 +6,10 @@ The traffic camera at intersection A sends a steady UDP stream to the control ce
 
 ## 1. Start the control center
 
-Leave the free-ran-ue UE running in terminal B. In terminal A, deploy the [iperf3 receiver](../assets/receiver.yaml). Use one Pod IP so you can identify the exact destination of both the TCP control connection and UDP stream.
+Leave the free-ran-ue UE running in terminal B. In terminal A, record each worker's site, Availability Zone, and instance type for the [comparison](../08-deployment-comparison/README.md). Deploy the [iperf3 receiver](../assets/receiver.yaml). Use one Pod IP so you can identify the exact destination of both the TCP control connection and UDP stream.
 
 ```bash
+kubectl get nodes -L lab-site,topology.kubernetes.io/zone,node.kubernetes.io/instance-type | tee "${RUN:?}/nodes.txt"
 kubectl -n "$NS" apply -f "$LAB/assets/receiver.yaml"
 kubectl -n "$NS" rollout status deploy/control-center --timeout=3m
 kubectl -n "$NS" get pods -l app=control-center -o wide
@@ -112,7 +113,13 @@ If there are no replies, check the session in terminal B, both route lookups, an
 measure_camera baseline && echo "Baseline saved in $SAMPLE"
 ```
 
-The offered load is 1.2 Mbit/s with 1,200-byte datagrams. Match the current receiver report to this test and verify its peer is the UPF Pod IP. Discard a run that shows the UE Pod's VPC address. Compare the tagged rule's counters for new connections. NAT counts connection setup, so these counters cannot measure the stream's packet count or bitrate. If they stay flat, inspect rule order, addresses, and the peer, then retry with a fresh connection. Keep the verdict inconclusive if you cannot verify the path.
+The offered load is 1.2 Mbit/s with 1,200-byte datagrams. The last 45 lines in `receiver.txt` can include an earlier result and a listening message for the next test. Match the current sample before recording a result.
+
+1. In `$SAMPLE/camera.txt`, find `Server output:`. Note the peer IP and port after `connected to` on the UDP line. The port in `Accepted connection` belongs to the TCP control connection.
+2. Find the same UDP peer IP and port in `$SAMPLE/receiver.txt` for that receiver Pod. Compare the two server views because NAT can change the client's address and port. Check the peer against the UPF Pod IP in `placement.txt`. Discard a run that shows the UE Pod's VPC address.
+3. Match the full 30-second `receiver` summary in both files. If both show a test number, check it too. The first server report can omit the number. If the server output is missing or the match is uncertain, mark the test inconclusive.
+
+Compare the tagged rule's counters for new connections. NAT counts connection setup, so these counters cannot measure the stream's packet count or bitrate. If they stay flat, inspect rule order, addresses, and the peer, then retry with a fresh connection. Keep the verdict inconclusive if you cannot verify the path.
 
 If the TCP control connection works but UDP fails, check UDP 5201 and GTP-U on N3.
 

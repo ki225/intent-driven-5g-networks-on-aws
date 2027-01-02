@@ -30,6 +30,8 @@ You will use Terraform for Amazon Elastic Kubernetes Service (Amazon EKS), Helm 
 | [08 · Compare EC2 and EKS deployments](08-deployment-comparison/README.md) | Interpret throughput, loss, latency, and resource measurements | 10 min |
 | [09 · Clean up resources](09-cleanup/README.md) | Remove the lab and verify what remains | 5 min |
 
+**Optional (5 min)** — After creating the namespace, [check your Kubernetes permissions](03-deploy-5g-core/README.md#optional-check-of-your-kubernetes-permissions). Compare the access an operator needs to deploy free5GC with the access an agent needs to read one measurement.
+
 ## Cost and scope
 
 Budget for the EKS cluster, three EC2 instances, EBS storage, CloudWatch logs, cross-AZ traffic, and any NAT gateways or endpoints you maintain. Use the [AWS Pricing Calculator](https://calculator.aws/) for your Region. The lab keeps MongoDB data in temporary Pod storage. Save evidence outside the cluster.

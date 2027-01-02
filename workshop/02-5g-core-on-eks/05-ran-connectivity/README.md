@@ -41,23 +41,7 @@ Save the entry, sign out, and press **Ctrl+C** in terminal A to stop forwarding.
 
 ## 3. Start one camera UE
 
-In terminal A, print the settings for terminal B. These commands print a profile name when configured and leave credentials out of the output.
-
-```bash
-printf 'export KUBECONFIG=%q NS=%q AWS_REGION=%q\n' "$KUBECONFIG" "$NS" "${AWS_REGION:-$REGION}"
-if [[ -n ${AWS_PROFILE:-} ]]; then
-  printf 'export AWS_PROFILE=%q\n' "$AWS_PROFILE"
-else
-  echo 'unset AWS_PROFILE'
-fi
-```
-
-Open **terminal B** on the same host as A, using the same Linux account. Paste the two printed lines. If your lab uses an instance role, continue with that role. Verify the lab context and the three workers before starting the UE.
-
-```bash
-kubectl config current-context
-kubectl get nodes -L lab-site
-```
+Return to **terminal B** from chapter 03. Confirm that `kubectl config current-context` still shows your lab cluster. If you closed the terminal or the context differs, repeat [Prepare terminal B](../03-deploy-5g-core/README.md#prepare-terminal-b) before starting the UE.
 
 ```bash
 kubectl -n "$NS" exec -it deploy/fru-freeranue-ue -c ue -- \

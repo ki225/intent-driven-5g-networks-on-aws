@@ -66,7 +66,15 @@ aws eks update-kubeconfig --region "$REGION" --name "$CLUSTER" --alias "$CLUSTER
   --kubeconfig "$KUBECONFIG"
 ```
 
-**Self-paced stack only** — From **terminal A**, route the Kubernetes client through the relay. Keep the EKS hostname for [TLS certificate verification](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_set-cluster/). The cluster entry uses the Amazon Resource Name (ARN), even though the context has a shorter alias.
+**Self-paced stack only** — In **terminal A**, look up the relay in your original stack. Use the same command when reconnecting.
+
+```bash
+RELAY_ID=$(aws cloudformation describe-stacks --region "${REGION:?}" --stack-name "${STACK:?}" \
+  --query "Stacks[0].Outputs[?OutputKey=='RelayId'].OutputValue | [0]" --output text)
+echo "Lab relay: $RELAY_ID"
+```
+
+Confirm the instance ID starts with `i-` and matches the saved `RelayId`. Route the Kubernetes client through the relay. Keep the EKS hostname for [TLS certificate verification](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_set-cluster/). The cluster entry uses the Amazon Resource Name (ARN), even though the context has a shorter alias.
 
 ```bash
 API=$(aws eks describe-cluster --name "$CLUSTER" --query cluster.endpoint --output text)
