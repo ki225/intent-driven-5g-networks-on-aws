@@ -1,0 +1,10 @@
+[
+  {"name": "normal", "request": [5100, 1500], "expected": "NO_CONFLICT"},
+  {"name": "stale", "expected": "REMEASURE"},
+  {"name": "impossible", "expected": "INFEASIBLE"},
+  {"name": "radio", "ran_ready": false, "expected": "REMEASURE"},
+  {"name": "quiet", "shared_drops": 0, "expected": "REMEASURE"},
+  {"name": "accident", "expected": "NEGOTIATE", "single": [5500, 1700], "multi": [5500, 1700]},
+  {"name": "tight", "minimum": [5800, 1400], "expected": "NEGOTIATE", "single": [5800, 1401], "multi": [5800, 1400]},
+  {"name": "festival", "minimum": [5000, 2000], "expected": "NEGOTIATE", "single": [5100, 2100], "multi": [5100, 2100], "veto": true}
+]

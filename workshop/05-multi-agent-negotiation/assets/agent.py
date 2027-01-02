@@ -4,7 +4,6 @@ import json
 import os
 
 from contract import BUDGET, MAX_ROUNDS, OWNERS, RATES, OfferError, check_offer, fresh
-from transport import with_gateway
 
 DOMAIN = {"ran": ("READY", "HOLD"), "core": ("CONTENDED", "HOLD")}
 DECISIONS = ("ACCEPT", "COUNTER", "REJECT")
@@ -41,7 +40,7 @@ PROMPTS = {
 }
 
 
-def ask(model, role, message):
+def ask(model, role, message, *, instruction=None, usage=None):
     """Return one flat structured answer. The schema has no unions or nested models."""
     from typing import Literal
 
@@ -56,14 +55,27 @@ def ask(model, role, message):
     else:
         fields = {"decision": (Literal[DECISIONS], ...), **rates}
     answer = create_model(f"{role.title()}Answer", __config__=ConfigDict(extra="forbid"), **fields)
-    agent = Agent(model=model, system_prompt=EVIDENCE + PROMPTS[role], callback_handler=None)
-    return agent(message, structured_output_model=answer).structured_output.model_dump()
+    agent = Agent(model=model, system_prompt=EVIDENCE + (instruction or PROMPTS[role]), callback_handler=None)
+    result = agent(message, structured_output_model=answer)
+    if usage is not None:
+        usage.append(dict(result.metrics.accumulated_usage))
+    return result.structured_output.model_dump()
 
 
 def negotiate(snapshot_id, model, gateway, tools):
     if len(tools) != 1:
         raise RuntimeError("Expected one get_snapshot tool")
     name = tools[0].mcp_tool.name
+
+    def read(call_id):
+        return gateway.call_tool_sync(tool_use_id=call_id, name=name,
+                                      arguments={"snapshot_id": snapshot_id})
+
+    return run_rounds(snapshot_id, read, lambda role, message: ask(model, role, message))
+
+
+def run_rounds(snapshot_id, read, ask_role):
+    """Run the same votes against Gateway reads or a fixed Workshop 8 snapshot."""
     snapshot = None
     rounds = []
     offered = []
@@ -75,8 +87,7 @@ def negotiate(snapshot_id, model, gateway, tools):
         call_id = f"{role}-{number}" + ("-retry" if correction else "")
         stage, reason = "read", "gateway"
         try:
-            result = gateway.call_tool_sync(tool_use_id=call_id, name=name,
-                                            arguments={"snapshot_id": snapshot_id})
+            result = read(call_id)
             reason = "tool_status"
             if result["status"] != "success":
                 raise RuntimeError
@@ -117,7 +128,7 @@ def negotiate(snapshot_id, model, gateway, tools):
                         "There is no service agreement if you reject or counter. "
                         "Evaluate CURRENT against your minimum and service preference.")
             stage, reason = "model", "structured_output"
-            answer = ask(model, role, json.dumps(message))
+            answer = ask_role(role, json.dumps(message))
             stage, reason = "vote", "not_allowed"
             if role in DOMAIN:
                 if answer[role] not in DOMAIN[role]:
@@ -164,6 +175,12 @@ def negotiate(snapshot_id, model, gateway, tools):
             if "REJECT" in votes or votes == ["ACCEPT", "ACCEPT"]:
                 break
     return {"snapshot": snapshot, "ran": ran, "core": core, "rounds": rounds}
+
+
+def with_gateway(payload, handler):
+    # The Runtime package supplies transport. Local evaluations need only the voting loop.
+    from transport import with_gateway as connect
+    return connect(payload, handler)
 
 
 def invoke(payload):
