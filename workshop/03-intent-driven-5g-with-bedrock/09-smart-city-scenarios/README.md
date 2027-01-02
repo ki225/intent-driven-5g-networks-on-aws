@@ -8,7 +8,6 @@ Run the same decision process for a stadium festival, a riverside rescue, and a 
 
 ```bash
 ACCIDENT_DIR=$PWD
-cat "$ACCIDENT_DIR/report.json"
 ```
 
 ## 2. Compare three more cases in offline replay
@@ -20,14 +19,11 @@ replay_case() {
   new_case "$1" && lab observe && lab translate && lab analyze && lab plan && lab verify
 }
 replay_case festival
-FESTIVAL_DIR=$PWD
 replay_case rescue
-RESCUE_DIR=$PWD
 replay_case contention
-CONTENTION_DIR=$PWD
 ```
 
-Compare each `report.json` with its `plan.json`. All three scenarios finish without executing a second test.
+For each case, compare the action in the printed plan with the status in the report. All three scenarios finish without executing a second test.
 
 | Scenario | Receiver target | Policy RTT | Proposed load | Expected replay decision |
 | --- | ---: | ---: | ---: | --- |
@@ -66,10 +62,10 @@ Press **Enter** at the approval prompt. Then inspect the result.
 ```bash
 lab verify
 test ! -e after.json && echo "No second measurement"
-cat report.json
+cat "$ACCIDENT_DIR/report.json"
 ```
 
-Expect `REJECTED`. The original accident report in `$ACCIDENT_DIR` remains unchanged.
+Expect `REJECTED` for the new case. Compare its case ID and evidence with the original accident report printed last. The new decision leaves the original report unchanged.
 
 ## 4. Optional live comparison
 

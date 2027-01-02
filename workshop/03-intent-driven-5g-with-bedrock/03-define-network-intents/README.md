@@ -26,6 +26,8 @@ Find the `accident` entry in the [scenario catalog](../assets/scenarios.json). U
 
 The validator accepts only the four request fields above and checks them against the chosen exercise. It adds the RTT ceiling from the catalog. The application caps offered traffic at 6,000 Kbit/s for 30 seconds. The operator can decline even a valid plan.
 
+Suppose the dispatcher asks for **100 Mbit/s** and the model extracts exactly that number. Would you start a test? The value disagrees with the fixed accident scenario, so the validator would stop here. Even with a matching catalog entry, a test capped at 6 Mbit/s could never demonstrate 100 Mbit/s. A capacity review would need different evidence.
+
 ## 3. Decide what is missing
 
 Consider the request *Give the ambulance better video*. Could you verify it with this lab?

@@ -27,6 +27,8 @@ The command displays the plan and target, then waits for input. Choose one outco
 
 Approval applies once to this case. The tool has no background scheduler. A changed topology stops the measurement. The gNB and UE continue to use free-ran-ue throughout.
 
+The approval phrase records a human decision for one case. It grants no additional Kubernetes permissions. A read-only observer can review the same plan but cannot run a command in the UE Pod. If the Kubernetes API returns `Forbidden`, stop and review the context and [Pod permissions](../../02-5g-core-on-eks/03-deploy-5g-core/README.md#optional-check-of-your-kubernetes-permissions) used by `kubectl`. Keep any decision record for verification.
+
 ## 3. Inspect the decision
 
 ```bash

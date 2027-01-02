@@ -2,7 +2,9 @@
 
 # Clean up resources
 
-End the exercise by checking local evidence, cloud resources, and the Workshop 2 environment separately. Follow the steps that apply to resources you own.
+End the exercise by checking local evidence, cloud resources, and the Workshop 2 environment separately. If you leave early, skip resources you never created. Follow the steps that apply to resources you own.
+
+If you lost terminal A, restore the [case and workshop paths](../01-environment-setup/README.md#1-prepare-the-cli) in a new Bash shell on the same host. For the AWS lab, restore the original AWS profile or instance role and any [table settings](../01-environment-setup/README.md#4-prepare-the-results-table-aws-only). For a self-paced EKS cluster, restore the [Workshop 2 shell settings](../../02-5g-core-on-eks/01-eks-cluster/self-paced.md#2-launch-the-prerequisites) and verify the dedicated kubeconfig and API relay before using kubectl.
 
 ## 1. Save the reports
 
@@ -13,7 +15,13 @@ find "$CASES" -name report.json -print
 
 Review each case directory and any model readiness checks. Retain the request, intent, gap, plan, decision if applicable, and receiver evidence according to lab policy. Keep topology files, raw probe output and model responses private. Copy only the selected files to approved storage and check that you can open them. The directory under `$HOME` remains on the host until you remove it.
 
-**Offline-only participants** can finish here. To remove local files, return to the repository and remove only your reviewed case directories using your file manager. Live participants who also ran chapter 09 replay must still complete the following steps.
+Return to the repository. Keep your local evidence until you have verified any AWS cleanup.
+
+```bash
+cd "$WS3/../.."
+```
+
+**Offline-only participants** can remove the reviewed case directories using a file manager and finish here. Live participants who also ran chapter 09 replay must still complete the following steps.
 
 ## 2. Check the table owner (AWS only)
 
@@ -52,12 +60,10 @@ The CLI publishes only when you run `lab publish`. There is no recurring job or 
 Removing the results table leaves the cluster and its workers running. Wait for any active 30-second test to finish.
 
 - **Continuing directly to the live [Workshop 4 lab](../../04-agentic-5g-with-bedrock-agentcore/assets/NETWORK.md)** — Keep the dedicated cluster, UE, and any API relay running. Preserve the original shell and finish infrastructure cleanup after that lab. Charges continue while the resources exist.
-- **Finished with your own EKS lab** — Stop the UE in terminal B. Keep the API relay active until you remove the workloads. Return to the repository with the command below and follow [Workshop 2 cleanup](../../02-5g-core-on-eks/09-cleanup/README.md) using the original `TF`, `KUBECONFIG`, and `NS`. If you created a prerequisite CloudFormation stack, remove it **after** Terraform finishes and verify the NAT gateway, public IP allocation, relay, and worker resources are gone.
+- **Finished with your own EKS lab** — Stop the UE in terminal B. Keep the API relay active until you remove the workloads. Follow [Workshop 2 cleanup](../../02-5g-core-on-eks/09-cleanup/README.md) using the original `TF`, `KUBECONFIG`, and `NS`. If you created a prerequisite CloudFormation stack, remove it **after** Terraform finishes and verify the NAT gateway, public IP allocation, relay, and worker resources are gone.
 - **Hosted event** — Follow the organizer's instructions and leave shared infrastructure in place.
 
-```bash
-cd "$WS3/../.."
-```
+After verifying cleanup, check that the reports you saved are readable. Remove only the reviewed Workshop 3 case and preflight directories under `$CASES` using your file manager.
 
 **Checkpoint** — Account for the results table, any lab-only grants, and the EKS workers. You have translated one request, examined a plan, and reported what the receiver actually measured.
 
