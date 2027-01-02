@@ -170,5 +170,5 @@ Keep the engine attached until you finish the lab. Follow [the stack teardown](C
 In CloudFormation check the deleted stack's events for both `SnapshotRead`
 and `SnapshotEngine`. Verify the saved engine ID is absent in the AgentCore
 console. Remove only tracing destinations you created exclusively for the
-exercise. Never delete a shared log group. The next authorization lab
+exercise. Never delete a shared log group. The [next authorization lab](../../07-agentcore-policy/README.md)
 uses its own resources.

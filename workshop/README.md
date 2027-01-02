@@ -2,6 +2,8 @@
 
 Start with a service requirement, follow the packets through a 5G network, and decide whether the application received what it needed. Each workshop includes a hands-on path and sample results you can interpret without an AWS account.
 
+For the authorization path, follow the service request in Workshop 3, inspect the read-only Gateway in Workshop 4 and review the agreement in Workshop 5. Then try Workshop 7 directly. Workshop 6 explores a separate question about UPF selection.
+
 ## [Workshop 1 · Deploy a 5G core on Amazon EC2](01-5g-core-on-ec2/README.md)
 
 **75 minutes** · Basic Linux and Docker experience · One prepared EC2 instance
@@ -32,6 +34,8 @@ Can an ambulance send video at 5 Mbit/s? Translate the request with Amazon Bedro
 
 Can an ambulance receive 5 Mbit/s while the festival stream keeps at least 1 Mbit/s? Compare two simultaneous uplinks, inspect the service, RAN and core proposals, and verify when the controller keeps, reverses or declines a change. The lab limits a Linux interface and leaves 5G QoS policy unchanged.
 
+**Optional, 30–45 extra minutes.** [Restrict snapshot reads with AgentCore Policy](04-agentic-5g-with-bedrock-agentcore/assets/POLICY.md) on the dedicated Workshop 4 stack.
+
 [Start the lab](04-agentic-5g-with-bedrock-agentcore/README.md) · [Network setup](04-agentic-5g-with-bedrock-agentcore/assets/NETWORK.md) · [AgentCore setup](04-agentic-5g-with-bedrock-agentcore/assets/CLOUD.md) · [Cleanup](04-agentic-5g-with-bedrock-agentcore/README.md#12-clean-up-5-min)
 
 ## [Workshop 5 · Negotiate service levels with Amazon Bedrock AgentCore](05-multi-agent-negotiation/README.md)
@@ -49,3 +53,11 @@ Can both owners agree to reduce their sending rates? Follow numeric offers and c
 Would switching paths improve ambulance video? Compare receiver measurements, select a profile and check the new session against the hospital's limits.
 
 [Compare the paths](06-dynamic-upf-selection/README.md) · [Selection policy](06-dynamic-upf-selection/assets/policy.py) · [Clean up](06-dynamic-upf-selection/README.md#10--clean-up)
+
+## [Workshop 7 · Authorize 5G traffic profile changes with AgentCore Policy](07-agentcore-policy/README.md)
+
+**175 minutes** · Python 3.10+ for replay · Separate AWS sandbox for the live lab · No cluster needed
+
+Can a reader apply the same rates as an operator? Change the caller, the rates and the age of the evidence one at a time. Trace each outcome through IAM, AgentCore Gateway and the backend. Compare logging with enforcement and restore the lab profile.
+
+[Start the lab](07-agentcore-policy/README.md) · [Read the rules](07-agentcore-policy/assets/POLICIES.md) · [Deploy on AWS](07-agentcore-policy/assets/AWS.md) · [Clean up](07-agentcore-policy/README.md#10-clean-up)

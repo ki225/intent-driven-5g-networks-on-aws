@@ -22,6 +22,7 @@ Using free5GC and free-ran-ue, we build a 5G network on Amazon EC2 and Amazon EK
 - Multi-Agent Collaboration — Design AI agents with different roles and responsibilities using Strands Agents and Amazon Bedrock AgentCore.
 - Multi-Agent Negotiation — Explore how agents exchange proposals and counteroffers to resolve competing service requirements.
 - Network Observability — Use network measurements and agent traces to evaluate decisions and verify service outcomes.
+- Tool Authorization — Use Amazon Bedrock AgentCore Policy to decide who can change a lab traffic profile and which rates they can request.
 
 ## Architecture
 
@@ -30,6 +31,8 @@ The following reference architecture illustrates how AI agents, AWS services, an
 ![5GCityVerse on AWS architecture](docs/architecture/diagram.png)
 
 Each workshop focuses on a different part of this architecture. You can start with a basic 5G deployment and progressively explore intent translation, multi-agent collaboration, negotiation, and dynamic traffic routing.
+
+In Workshops 4 and 5 the Gateway provides read-only access to measurements. A local controller applies network changes. Workshop 7 explores a separate path through a Gateway with Cedar policies. Its write tools change a synthetic profile in DynamoDB and leave the 5G network untouched.
 
 ## Use cases
 
@@ -45,8 +48,11 @@ Each workshop focuses on a different part of this architecture. You can start wi
 | [4 · Build an agentic 5G control loop with Amazon Bedrock AgentCore](workshop/04-agentic-5g-with-bedrock-agentcore/README.md) | Compare two uplinks, review three agent proposals and test a reversible Linux traffic cap. | 180 min |
 | [5 · Negotiate service levels with Amazon Bedrock AgentCore](workshop/05-multi-agent-negotiation/README.md) | Exchange counteroffers, agree on two sender rates and check loss as well as throughput. | 180 min |
 | [6 · Select a UPF for an ambulance video session](workshop/06-dynamic-upf-selection/README.md) | Compare paths, rebuild a PDU Session and verify the selected UPF at the receiver. | 210 min |
+| [7 · Authorize 5G traffic profile changes with AgentCore Policy](workshop/07-agentcore-policy/README.md) | Compare IAM, Cedar decisions and backend checks using two callers and an isolated profile. | 175 min |
 
-> Don't have an AWS account? Workshops 3–6 include offline replay exercises so you can explore the decision-making process and evaluate network outcomes without deploying AWS resources.
+> Don't have an AWS account? Workshops 3–7 include offline replay exercises. Workshop 7 simulates authorization locally. The AWS path evaluates the Cedar policies on a real Gateway.
+
+[Workshop 4 optional snapshot authorization](workshop/04-agentic-5g-with-bedrock-agentcore/assets/POLICY.md) · [Workshop 7 cleanup](workshop/07-agentcore-policy/README.md#10-clean-up)
 
 [Workshop guide](workshop/README.md) · [EC2 cleanup](workshop/01-5g-core-on-ec2/06-cleanup/README.md) · [EKS cleanup](workshop/02-5g-core-on-eks/09-cleanup/README.md) · [Intent lab cleanup](workshop/03-intent-driven-5g-with-bedrock/10-cleanup/README.md) · [Agent lab cleanup](workshop/04-agentic-5g-with-bedrock-agentcore/README.md#12-clean-up-5-min) · [Negotiation cleanup](workshop/05-multi-agent-negotiation/README.md#10--clean-up) · [Selection cleanup](workshop/06-dynamic-upf-selection/README.md#10--clean-up)
 

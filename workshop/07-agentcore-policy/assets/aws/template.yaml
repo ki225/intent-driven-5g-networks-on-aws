@@ -1,0 +1,304 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Workshop 7 - synthetic traffic profiles behind AgentCore Gateway
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+Parameters:
+  TesterArn:
+    Type: String
+    Description: Same-account IAM role or user ARN allowed to assume the two test roles
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:(role|user)/[a-zA-Z0-9+=,.@_/-]+'
+  CodeBucket:
+    Type: String
+  Mode:
+    Type: String
+    AllowedValues: [ENFORCE, LOG_ONLY]
+    Default: ENFORCE
+
+Resources:
+  Profiles:
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Separate temporary snapshot evidence from the traffic override.
+        must: [Keep this disposable table isolated from existing deployments.]
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+
+  ToolRole:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Only the backend reads trusted evidence and writes the override.
+        must: [Limit mutations to the profile key.]
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LabRecords
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !GetAtt Profiles.Arn
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:DeleteItem]
+                Resource: !GetAtt Profiles.Arn
+                Condition:
+                  ForAllValues:StringEquals:
+                    dynamodb:LeadingKeys: [profile]
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ToolLogs.Arn
+
+  ToolLogs:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Bound the lifetime of synthetic lab logs.
+        must: [Match the Lambda function name.]
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-tool
+      RetentionInDays: 1
+
+  Tool:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Run the same validation as the local replay.
+        must: [Package controller.py with tool.py.]
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-tool
+      Handler: tool.handler
+      Runtime: python3.13
+      Code: {S3Bucket: !Ref CodeBucket, S3Key: traffic.zip}
+      Timeout: 15
+      Role: !GetAtt ToolRole.Arn
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Profiles
+
+  Engine:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Attach a dedicated policy set to one sandbox.
+        must: [Keep the generated alphanumeric stack name.]
+    Type: AWS::BedrockAgentCore::PolicyEngine
+    Properties:
+      Name: !Ref AWS::StackName
+
+  GatewayRole:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Authorize requests and invoke only the lab target.
+        must: [Scope evaluation to the engine and the lab gateway.]
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: bedrock-agentcore.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${AWS::StackName}-*
+      Policies:
+        - PolicyName: InvokeAndAuthorize
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt Tool.Arn
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:AuthorizeAction
+                  - bedrock-agentcore:PartiallyAuthorizeActions
+                  - bedrock-agentcore:GetPolicyEngine
+                Resource:
+                  - !GetAtt Engine.PolicyEngineArn
+                  - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${AWS::StackName}-*
+
+  Gateway:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Compare identical calls with and without enforcement.
+        must: [Use ENFORCE except during the isolated logging exercise.]
+    Type: AWS::BedrockAgentCore::Gateway
+    Properties:
+      Name: !Ref AWS::StackName
+      ProtocolType: MCP
+      ProtocolConfiguration:
+        Mcp:
+          SupportedVersions: ['2025-11-25']
+      AuthorizerType: AWS_IAM
+      RoleArn: !GetAtt GatewayRole.Arn
+      PolicyEngineConfiguration:
+        Arn: !GetAtt Engine.PolicyEngineArn
+        Mode: !Ref Mode
+
+  Target:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Publish the four operations as typed MCP tools.
+        must: [Keep the traffic prefix in sync with the Cedar actions.]
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Properties:
+      Name: traffic
+      GatewayIdentifier: !GetAtt Gateway.GatewayIdentifier
+      CredentialProviderConfigurations:
+        - CredentialProviderType: GATEWAY_IAM_ROLE
+      TargetConfiguration:
+        Mcp:
+          Lambda:
+            LambdaArn: !GetAtt Tool.Arn
+            ToolSchema:
+              InlinePayload:
+                - Name: get_snapshot
+                  Description: Read a synthetic traffic snapshot
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      snapshot_id: {Type: string}
+                    Required: [snapshot_id]
+                - Name: get_traffic_profile
+                  Description: Read the lab profile
+                  InputSchema: {Type: object}
+                - Name: apply_traffic_profile
+                  Description: Store two sending rates in the lab table
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      snapshot_id: {Type: string}
+                      ambulance_kbps: {Type: integer}
+                      festival_kbps: {Type: integer}
+                    Required: [snapshot_id, ambulance_kbps, festival_kbps]
+                - Name: restore_traffic_profile
+                  Description: Clear the lab override
+                  InputSchema: {Type: object}
+
+  Reader:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Represent the observer on signed calls.
+        must: [Trust only the designated tester.]
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {AWS: !Ref TesterArn}
+            Action: sts:AssumeRole
+
+  Operator:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Represent the caller applying a negotiated pair.
+        must: [Use a separate identity from the reader.]
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {AWS: !Ref TesterArn}
+            Action: sts:AssumeRole
+
+  TestAccess:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Force both test roles through the gateway.
+        must: [Wait for all three policies before granting Gateway access.]
+    Type: AWS::IAM::Policy
+    DependsOn: ForbidUnsafeRates
+    Properties:
+      Roles: [!Ref Reader, !Ref Operator]
+      PolicyName: OnlyViaGateway
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: bedrock-agentcore:InvokeGateway
+            Resource: !GetAtt Gateway.GatewayArn
+          - Effect: Deny
+            Action: lambda:InvokeFunction
+            Resource: !GetAtt Tool.Arn
+          - Effect: Deny
+            Action: dynamodb:*
+            Resource: !GetAtt Profiles.Arn
+
+  AllowRead:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Share read access across both test roles.
+        must: [Wait for the tool schema.]
+    Type: AWS::BedrockAgentCore::Policy
+    DependsOn: Target
+    Properties:
+      PolicyEngineId: !GetAtt Engine.PolicyEngineId
+      Name: AllowRead
+      ValidationMode: FAIL_ON_ANY_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub '@allow-read.cedar@'
+
+  ForbidUnsafeRates:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Check individual rate bounds before Lambda executes.
+        must: [Validate against the operator permit before attaching TestAccess.]
+    Type: AWS::BedrockAgentCore::Policy
+    DependsOn: AllowOperator
+    Properties:
+      PolicyEngineId: !GetAtt Engine.PolicyEngineId
+      Name: ForbidUnsafeRates
+      ValidationMode: FAIL_ON_ANY_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub '@forbid-unsafe-rates.cedar@'
+
+  AllowOperator:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Grant apply and restore to the operator.
+        must: [Retain the explicit action list.]
+    Type: AWS::BedrockAgentCore::Policy
+    DependsOn: AllowRead
+    Properties:
+      PolicyEngineId: !GetAtt Engine.PolicyEngineId
+      Name: AllowOperator
+      ValidationMode: FAIL_ON_ANY_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub '@allow-operator.cedar@'
+
+Outputs:
+  Url:
+    Value: !GetAtt Gateway.GatewayUrl
+  Table:
+    Value: !Ref Profiles
+  ToolArn:
+    Value: !GetAtt Tool.Arn
+  Reader:
+    Value: !GetAtt Reader.Arn
+  Operator:
+    Value: !GetAtt Operator.Arn
+  EngineId:
+    Value: !GetAtt Engine.PolicyEngineId
+  Mode:
+    Value: !Ref Mode
