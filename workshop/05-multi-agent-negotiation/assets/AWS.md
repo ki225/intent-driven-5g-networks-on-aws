@@ -52,13 +52,15 @@ uv pip install 'boto3==1.45.9'
 
 Use the [Workshop 4 template](../../04-agentic-5g-with-bedrock-agentcore/assets/aws/template.yaml) with a fresh runtime, table, tool and Gateway. Leave any earlier stack untouched. Record the names and paths for cleanup. Run each block only once and stop on any failure.
 
+Use the default IAM-authenticated Gateway for this exercise. Skip the optional Workshop 4 policy lab. The deployment below creates its own Gateway and needs no Policy Engine from another workshop. The Runtime uses one IAM role to call `get_snapshot` for all five agents. The controller keeps the Kubernetes credentials on the operator's host.
+
 ```bash
 SUFFIX5=$(python3 -c 'import secrets; print(secrets.token_hex(5))')
 export STACK5="city5-${SUFFIX5:?}"
 export BUCKET5="$STACK5-$AWS_REGION"
 RECORD5=$(mktemp "${CASES5:?}/deployment.XXXXXX")
 echo "Private deployment record: ${RECORD5:?}"
-printf '%s=%s\n' AWS_REGION "$AWS_REGION" STACK5 "$STACK5" \
+printf '%s=%s\n' AWS_REGION "$AWS_REGION" SUFFIX5 "$SUFFIX5" STACK5 "$STACK5" \
   BUCKET5 "$BUCKET5" BUILD5 "$BUILD5" | tee "$RECORD5"
 unset BUCKET_CREATED
 if aws s3 mb "s3://$BUCKET5" --region "$AWS_REGION"; then
@@ -109,26 +111,28 @@ Check that all four values belong to this deployment. Stop if any are empty or `
 python3 -B "$W5/assets/lab.py" smoke
 ```
 
-This uses a fictional snapshot and real, billable agents. No traffic runs. Check that the top-level `snapshot` in `negotiation.json` matches `snapshot.json` and that its ID matches the report's `snapshot_id`. Offers, counteroffers and votes can differ from [the replay](../README.md#06--follow-a-negotiation).
+This uses a fictional snapshot and real, billable agents. No traffic runs. Keep the directory printed after `Case`. Offers, counteroffers and votes can differ from [the replay](../README.md#06--follow-a-negotiation).
 
 The last line reports the status. A smoke test produces no receiver verification.
 
 | Status | Meaning | Next step |
 | --- | --- | --- |
-| `AGREED` | Both owners accepted the same pair in the same round. | Confirm that `agreement_id` matches the snapshot ID, then continue to the live trial. |
-| `ESCALATED` | An owner rejected, three rounds ended without agreement, or a domain check returned `HOLD`. There is no agreement file. | Review the votes in `negotiation.json`. This can be a valid model decision. Do not start the live trial from this result. |
+| `AGREED` | Both owners accepted the same pair in the same round. | Check the saved agreement below before continuing. |
+| `ESCALATED` | An owner rejected, three rounds ended without agreement, or a domain check returned `HOLD`. There is no agreement file. | Review `negotiation.json`. This can be a valid decision. You may try one new billable smoke test on the same stack. If there is still no agreement, [clean up](../README.md#10--clean-up). |
 | `REMEASURE` | The snapshot was more than 180 seconds old when the agreement was checked. | Run the smoke command again. |
 | `INCONCLUSIVE` | The test did not finish. The error is printed above the status. | Follow [the troubleshooting steps](#troubleshoot-an-inconclusive-smoke-test). |
 
-Each new run makes billable model calls. The controller allows a 110-second Runtime read timeout and does not restart the negotiation. In a live trial, the 180-second limit also includes your review. Within a vote, Strands may ask the model again to obtain a structured answer.
+**Only for `AGREED`**, run the [chapter 06 helper](../README.md#06--follow-a-negotiation) and paste the smoke case directory at the prompt. If you reopened your shell, repeat the function definition first.
 
-One run makes at most 12 role calls: up to 11 for the negotiation and one for a correction. Valid answers do not guarantee an agreement.
+```bash
+inspect_trial
+```
+
+Expect `smoke AGREED`, matching snapshot and agreement IDs, two final acceptances on the same offer, and no receiver measurement. Keep the controller environment active. [Continue to chapter 07 for a fresh live negotiation →](../README.md#07--review-and-run-the-agreement)
 
 ### Invalid numbers from an agent
 
-A mediator offer or owner counteroffer can break a numeric rule. The runtime allows one correction per run. It reads the snapshot again with a new call ID and asks the same role in the same round. The model receives the `previous` two rates and the `reason`. For `over_budget`, it also receives the highest festival rate that fits if the ambulance rate stays the same.
-
-The mediator must propose a valid new pair. An owner can submit a new `COUNTER` or explicitly choose `ACCEPT` or `REJECT` for the current pair with both rate fields set to zero. The runtime never converts a failed counteroffer into an acceptance. The diagnostic identifies which rule failed.
+For the [single correction allowed in chapter 03](../README.md#03--inspect-the-five-roles), look for the following reasons in the Runtime logs.
 
 | Rule | The proposed pair |
 | --- | --- |
@@ -136,20 +140,19 @@ The mediator must propose a valid new pair. An owner can submit a new `COUNTER` 
 | `over_budget` | Totals more than 7,200 Kbit/s. |
 | `outside_limits` | Has a rate below its minimum or above its request. |
 
-The run stops without a correction if `ACCEPT` or `REJECT` carries nonzero rates, the answer is malformed, a read fails or the evidence changes. It also stops if the corrected answer is invalid, or if another numeric error occurs after the one correction.
-
 If a run stops on a numeric rule, keep the logs private and run the smoke command once more. This is a new billable run. If it stops again, report the diagnostic to the organizer and [clean up](../README.md#10--clean-up). Do not relax the limits or edit an agent's rates.
 
 ### Troubleshoot an inconclusive smoke test
 
-Start with the error printed by the controller.
+Start with the error printed by the controller. It allows a 110-second Runtime read timeout and does not restart the negotiation. Within a vote, Strands may ask the model again to obtain a structured answer.
 
 | Error text | Check |
 | --- | --- |
 | `Set CITY5G_TABLE`, `Set CITY5G_RUNTIME_ARN` or `Set AWS_REGION` | [Restore the variables](#restore-the-variables). |
 | `ModuleNotFoundError` | Run `source "$BUILD5/controller/bin/activate"`. |
 | `MaxTokensReachedException` in the Runtime logs | The model reached its output limit before completing its answer. Check the deployed model ID and [Runtime settings](agent.py). The controller cannot use a partial vote. |
-| `AccessDenied` | Check the operator permissions listed in step 2. |
+| `AccessDenied` before the Runtime starts | Check the operator's table write and Runtime invocation permissions in step 2. |
+| A snapshot read fails inside the Runtime | Check this stack's Runtime → Gateway → Lambda → DynamoDB permissions and the logs below. A failed read stops the vote. Preserve the error separately from an owner's `REJECT`. |
 | A Runtime error or a timeout | Read the logs below. |
 
 For a Runtime error, compare the recent Runtime and Lambda logs. Keep the output private. A missing Lambda log group can mean the request never reached the tool.
@@ -174,8 +177,6 @@ Look for `role`, `round`, `stage`, `reason` and the error type. Round 0 covers t
 
 If a response was truncated, the run ends as `INCONCLUSIVE`. The numeric correction applies only to a complete pair. Never reconstruct missing rates or votes from the logs. After correcting a setup or access issue, rerun only the smoke command to create a fresh snapshot.
 
-[Continue to the live trial →](../README.md#07--review-and-run-the-agreement)
-
 ## 4. Delete the stack and archives
 
 Complete this after [chapter 10](../README.md#10--clean-up) tells you to return here, or after a failed deployment. Export any evidence you need first. Operate only on resources you created.
@@ -193,10 +194,11 @@ Set `RECORD5` to the one file that belongs to this deployment. The loop reads on
 
 ```bash
 RECORD5="$HOME/city5-cases.REPLACE/deployment.REPLACE"
-unset AWS_REGION STACK5 BUCKET5 BUCKET_CREATED BUILD5 SID5 TOOL5 CITY5G_TABLE CITY5G_RUNTIME_ARN RUNTIME5
+unset AWS_REGION SUFFIX5 STACK5 BUCKET5 BUCKET_CREATED BUILD5 SID5 TOOL5 CITY5G_TABLE CITY5G_RUNTIME_ARN RUNTIME5
+unset GATEWAY5 GATEWAY_IDENTITY5 RUNTIME_IDENTITY5
 while IFS='=' read -r key value; do
   case $key in
-    AWS_REGION|STACK5|BUCKET5|BUCKET_CREATED|BUILD5|SID5|TOOL5|CITY5G_TABLE|CITY5G_RUNTIME_ARN)
+    AWS_REGION|SUFFIX5|STACK5|BUCKET5|BUCKET_CREATED|BUILD5|SID5|TOOL5|CITY5G_TABLE|CITY5G_RUNTIME_ARN|GATEWAY5|RUNTIME5|GATEWAY_IDENTITY5|RUNTIME_IDENTITY5)
       printf -v "$key" '%s' "$value"
       export "$key" ;;
   esac
@@ -225,9 +227,51 @@ aws s3 ls "s3://$BUCKET5/"
 
 Delete the bucket only if you created it, shown by `BUCKET_CREATED=yes` or your original terminal output.
 
-### Delete the stack
+### Record the Gateway and Runtime identities
 
 If `SID5` was not recorded, check the stack's name, creation time, **Resources** and **Events**. Then set `SID5` to its stack ID. Note the physical names, including the function and Runtime, before you delete it.
+
+Check the Gateway and Runtime separately. Each has a workload identity. Use the controller's boto3 environment for these lookups because some AWS CLI versions lack the AgentCore commands. For a partial deployment, run only the lookups for components you created. If a component already rolled back, keep any earlier record of its identity.
+
+```bash
+identity5() {
+  "${BUILD5:?}/controller/bin/python" -I -B - "${AWS_REGION:?}" "$1" "${2:?}" <<'PY'
+import sys
+import boto3
+
+region, kind, resource_id = sys.argv[1:]
+client = boto3.client("bedrock-agentcore-control", region_name=region)
+if kind == "Gateway":
+    reply = client.get_gateway(gatewayIdentifier=resource_id)
+elif kind == "Runtime":
+    reply = client.get_agent_runtime(agentRuntimeId=resource_id)
+else:
+    raise SystemExit("Expected Gateway or Runtime")
+print(reply["workloadIdentityDetails"]["workloadIdentityArn"])
+PY
+}
+```
+
+For the Gateway, record its physical ID and identity ARN.
+
+```bash
+GATEWAY5=$(aws cloudformation describe-stack-resource --stack-name "${SID5:?}" \
+  --logical-resource-id Gateway --query StackResourceDetail.PhysicalResourceId --output text) &&
+  GATEWAY_IDENTITY5=$(identity5 Gateway "$GATEWAY5") &&
+  printf '%s=%s\n' GATEWAY5 "$GATEWAY5" GATEWAY_IDENTITY5 "$GATEWAY_IDENTITY5" | tee -a "${RECORD5:?}"
+```
+
+For the Runtime, use the ID at the end of the saved ARN. If the ARN was never recorded, set `RUNTIME5` to the Runtime ID from the stack first.
+
+```bash
+if [[ -n ${CITY5G_RUNTIME_ARN:-} ]]; then RUNTIME5=${CITY5G_RUNTIME_ARN##*/}; fi
+RUNTIME_IDENTITY5=$(identity5 Runtime "${RUNTIME5:?}") &&
+  printf '%s=%s\n' RUNTIME5 "$RUNTIME5" RUNTIME_IDENTITY5 "$RUNTIME_IDENTITY5" | tee -a "${RECORD5:?}"
+```
+
+Check that both workload identity ARNs match your account and Region. If a lookup fails, inspect the corresponding resource in the AgentCore console and check its identity before proceeding. A missing ARN leaves identity cleanup unverified.
+
+### Delete the stack
 
 Match the stack ID, account, Region, table and bucket with your record. Only after confirming ownership, delete the stack by ID. This deletes every stored snapshot.
 
@@ -240,36 +284,47 @@ aws cloudformation list-stack-resources --stack-name "$SID5" \
 
 Expect `DELETE_COMPLETE` for all nine resources after a full deployment. A partial deployment lists fewer. On failure inspect stack events before retrying.
 
-Verify that the Runtime, its identity, Gateway, function, table, roles and managed policy are absent. Check the physical names in the console. You can also check the function and table by name. Each command should report `ResourceNotFoundException`. Skip a command if that resource was never created.
+Check the physical names in the console, including the roles and managed policy. Verify the function and table by name. Each command should report `ResourceNotFoundException`. Skip a command if that resource was never created.
 
 ```bash
 aws lambda get-function --function-name "${TOOL5:?}"
 aws dynamodb describe-table --table-name "${CITY5G_TABLE:?}"
 ```
 
-Check the Runtime with the boto3 version in your controller environment, because older AWS CLI releases lack this command. If the Runtime ARN was not recorded, first set `RUNTIME5` to the Runtime ID that you noted from the stack. Skip this check if the Runtime was never created.
+Verify the recorded Gateway, Runtime and both workload identities. The identity name is the last part of its ARN.
 
 ```bash
-if [[ -n ${CITY5G_RUNTIME_ARN:-} ]]; then RUNTIME5=${CITY5G_RUNTIME_ARN##*/}; fi
-"${BUILD5:?}/controller/bin/python" -I -B - "${AWS_REGION:?}" "${RUNTIME5:?}" <<'PY'
+"${BUILD5:?}/controller/bin/python" -I -B - "${AWS_REGION:?}" "${GATEWAY5:-}" "${RUNTIME5:-}" \
+  "${GATEWAY_IDENTITY5:-}" "${RUNTIME_IDENTITY5:-}" <<'PY'
 import sys
 
 import boto3
 from botocore.exceptions import ClientError
 
-region, runtime_id = sys.argv[1:]
+region, gateway, runtime, gateway_arn, runtime_arn = sys.argv[1:]
 client = boto3.client("bedrock-agentcore-control", region_name=region)
-try:
-    reply = client.get_agent_runtime(agentRuntimeId=runtime_id)
-except ClientError as error:
-    code = error.response["Error"]["Code"]
-    print("ABSENT" if code == "ResourceNotFoundException" else f"UNVERIFIED: {code}")
-else:
-    print(f"STILL PRESENT: {reply['status']}")
+
+def check(label, lookup, **params):
+    if any(value in ("", "None") for value in params.values()):
+        print(label, "SKIPPED (missing identifier)")
+        return
+    try:
+        lookup(**params)
+    except ClientError as error:
+        code = error.response["Error"]["Code"]
+        print(label, "ABSENT" if code == "ResourceNotFoundException" else f"UNVERIFIED: {code}")
+    else:
+        print(label, "STILL PRESENT")
+
+check("Gateway", client.get_gateway, gatewayIdentifier=gateway)
+check("Runtime", client.get_agent_runtime, agentRuntimeId=runtime)
+for label, arn in (("Gateway identity", gateway_arn), ("Runtime identity", runtime_arn)):
+    name = arn.rsplit("/", 1)[-1] if "/workload-identity/" in arn else ""
+    check(label, client.get_workload_identity, name=name)
 PY
 ```
 
-Only `ABSENT` confirms deletion. `AccessDeniedException` or any other error leaves it unverified.
+Expect four `ABSENT` results after a full deployment. Only `ResourceNotFoundException` confirms removal for each recorded name. Investigate any other result for a component you created. Leave shared identities untouched.
 
 ### Delete the archives and bucket
 
