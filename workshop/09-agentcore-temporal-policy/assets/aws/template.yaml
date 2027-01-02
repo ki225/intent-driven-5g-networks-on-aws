@@ -353,7 +353,7 @@ Resources:
   LimitAttempts:
     Metadata:
       com.aws.cloudformation.Context:
-        why: Count attempts including a denied request and the current request.
+        why: Count apply requests in the session, including the current attempt.
         must: [Keep restoration available after the limit.]
     Type: AWS::BedrockAgentCore::Policy
     DependsOn: Apply

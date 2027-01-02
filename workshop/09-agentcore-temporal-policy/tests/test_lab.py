@@ -61,6 +61,14 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tool.decision(self.db, self.key, True, self.now)
 
+    def test_request_expires_while_the_reviewer_is_typing(self):
+        with patch("builtins.print"), patch("builtins.input", return_value="APPROVE " + self.key), \
+                patch("time.time", side_effect=[self.now, self.now + tool.WINDOW]), \
+                self.assertRaisesRegex(SystemExit, "Start a new request"):
+            probe9.review(self.db, self.key)
+        self.assertNotIn("approval#" + self.key, self.db)
+        self.assertEqual(self.call(lab.READ), lab.BASELINE)
+
     def test_backend_rejects_substitution_and_reuse(self):
         self.approve()
         altered = dict(self.args, festival_kbps=1600)

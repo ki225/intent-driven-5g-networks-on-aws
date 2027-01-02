@@ -57,11 +57,15 @@ class Store:
         return True
 
 
+class NoOpenRequest(ValueError):
+    """The change is missing, expired or already used."""
+
+
 def decision(store, change_id, approved, now):
     """Called by the human reviewer outside the Gateway."""
     change = store.get("change#" + change_id)
     if not change or change["used"] or change["deadline"] <= now or type(approved) is not bool:
-        raise ValueError("No open request")
+        raise NoOpenRequest("No open request")
     store.put("approval#" + change_id, dict(change, approved=approved))
 
 

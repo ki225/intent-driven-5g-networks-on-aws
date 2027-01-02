@@ -8,7 +8,7 @@ import time
 import uuid
 
 from lab import BASELINE, READ, check, exercise, request, restore
-from tool import Store, decision
+from tool import NoOpenRequest, Store, decision
 
 sys.path.append(str(Path(__file__).resolve().parents[2] / "07-agentcore-policy" / "assets" / "aws"))
 from probe import assume, client
@@ -42,7 +42,7 @@ def operator(region, url, session, restore_only):
 def review(store, key):
     change = store.get("change#" + key)
     if not change or change["used"] or change["deadline"] <= time.time():
-        raise SystemExit("No open request")
+        raise SystemExit("No open request. Start a new request.")
     print("Snapshot", change["snapshot_id"])
     print("Ambulance and festival (Kbit/s)", change["ambulance_kbps"], change["festival_kbps"])
     print("Expires", datetime.fromtimestamp(change["deadline"], timezone.utc))
@@ -50,7 +50,10 @@ def review(store, key):
     if action not in (f"APPROVE {key}", f"REJECT {key}"):
         raise SystemExit("Cancelled without recording a decision")
     approved = action == f"APPROVE {key}"
-    decision(store, key, approved, int(time.time()))
+    try:
+        decision(store, key, approved, int(time.time()))
+    except NoOpenRequest:
+        raise SystemExit("No open request. Start a new request.") from None
     print("APPROVED" if approved else "REJECTED")
 
 
