@@ -2,14 +2,14 @@
 
 # Select a UPF for an ambulance video session
 
-The ambulance is leaving the festival. In [Workshop 5](../05-multi-agent-negotiation/README.md), the hospital negotiated a sender rate for its video stream. In this lab the ambulance sends 5.6 Mbit/s, and the hospital receives only 3 Mbit/s. Would another User Plane Function (UPF) help?
+The ambulance is leaving the festival. The hospital receives only 3 Mbit/s of video, below the 5 Mbit/s minimum from [Workshop 5](../05-multi-agent-negotiation/README.md). Would another User Plane Function (UPF) help?
 
-You will compare paths, select a session profile and check which UPF actually delivered the packets. The festival stream stays off during this test. Changing one path cannot tell us whether the festival still meets its agreement.
+In replay, the ambulance sends only 3 Mbit/s on the original path. In the live lab, it sends 5.6 Mbit/s on every path and a filter limits what reaches the hospital. You will select a session profile and check which UPF actually delivered the packets. Only the ambulance minimum carries over from Workshop 5. You can start without an agreement file. The festival stream stays off, so this trial cannot verify its service.
 
 | Path | Steps |
 | --- | --- |
 | Replay first | Complete 00–01 and 05–10. Skip **AWS only**. All three candidates and measurements are fictional. |
-| Live | After replay, return to 01. Follow the AWS steps in 01–05, 07–08 and 10. Use a fresh Workshop 2 cluster with two UPFs. |
+| Live | In the same terminal, start at [the AWS steps in 01](#aws-only--prepare-the-cluster). Follow the AWS steps in 02–05, 07–08 and 10. Use a fresh Workshop 2 cluster with two UPFs. |
 
 Allow extra time for cluster creation and deletion. EKS, EC2, networking, storage and logs incur charges. Keep one lab per cluster and [clean up](#10--clean-up) even after a partial run.
 
@@ -37,43 +37,61 @@ The pinned gNB wrapper resolves one N3 peer at startup. We use two simulated gNB
 
 ## 01 · Prepare your workspace
 
-From the repository root in Bash on Linux or WSL, use Python 3.10 or later. Keep reports and subscriber logs private.
+Start at the repository root in Bash on Linux or WSL. Replay requires only Python 3.10 or later and its standard library. Keep reports and subscriber logs private.
 
 ```bash
 umask 077
-export REPO="$PWD"
-export W6="$REPO/workshop/06-dynamic-upf-selection"
-export W2="$REPO/workshop/02-5g-core-on-eks/assets"
+export W6="$PWD/workshop/06-dynamic-upf-selection"
+export W2="$PWD/workshop/02-5g-core-on-eks/assets"
 python3 -B "$W6/assets/test_lab.py" -v
 export CASES6=$(mktemp -d "$HOME/city6-cases.XXXXXX")
 lab6() { (cd "${CASES6:?}" && python3 -uB "$W6/assets/lab.py" "$@"); }
-echo "$CASES6"
+printf 'export W6=%q W2=%q CASES6=%q\n' "$W6" "$W2" "${CASES6:?}"
 ```
 
-Expect `OK`. On your first pass, jump to [05](#05--compare-the-candidates). Every run writes a new `selection-report.json` in its printed directory.
+Expect `OK`. Save the printed `export` line privately. To reconnect, paste it into Bash on the same host and redefine `lab6`. Keep your original case directory. On your first pass, jump to [05](#05--compare-the-candidates).
 
-**AWS only.** In the same terminal, follow [Workshop 2](../02-5g-core-on-eks/README.md) through chapters 01 and 02, including the private API connection. Then complete **only step 1** of [chapter 03](../02-5g-core-on-eks/03-deploy-5g-core/README.md#1-get-the-charts), including namespace creation. Keep `CHARTS`, `LAB`, `NS`, `CLUSTER` and `KUBECONFIG`. Skip the single-UPF installation.
+### AWS only · Prepare the cluster
+
+The Helm post-renderer requires PyYAML 6. Check it before provisioning.
+
+```bash
+python3 -c 'import yaml; print(yaml.__version__)'
+```
+
+<details><summary>Install PyYAML if the import fails or the version is outside 6.x</summary>
+
+```bash
+python3 -m venv "${CASES6:?}/.venv"
+source "$CASES6/.venv/bin/activate"
+python3 -m pip install 'PyYAML>=6,<7'
+```
+
+Repeat the version check. Keep this environment active through both Helm installs.
+
+</details>
+
+Use the same shell at the repository root as **terminal A** for [Workshop 2](../02-5g-core-on-eks/README.md). With prepared infrastructure, keep both UE pools (`10.60.0.0/16` and `10.61.0.0/16`) separate from VPC and service ranges.
+
+1. Complete chapters 01 and 02, including the private API connection. Keep the self-paced relay running in its own terminal.
+2. Complete **only step 1** of [chapter 03](../02-5g-core-on-eks/03-deploy-5g-core/README.md#1-get-the-charts) through namespace creation. Verify the context matches `CLUSTER` and the radio revision starts with `9f116c6`. Skip the single-UPF installation.
 
 ```bash
 export CTX="${CLUSTER:?}"
-aws sts get-caller-identity
-kubectl config current-context
-kubectl get nodes -L lab-site
-kubectl top nodes
-helm version --short
-python3 -c 'import yaml; print(yaml.__version__)'
 git -C "$CHARTS" rev-parse HEAD
-git -C "$CHARTS" submodule status
 ```
 
-Check your account, lab context, three Ready sites and CPU readings. Use Helm 3 and PyYAML 6 (install `PyYAML>=6,<7` in your lab Python environment if missing). Expect revisions `8a6d61d` and `9f116c6`. This lab uses an additional container with `NET_ADMIN` in the dedicated receiver Pod. Its filter needs `sch_ingress`, `cls_u32` and `act_police` on the receiver worker.
+Expect the chart revision to start with `8a6d61d`. Continue only after Workshop 2 shows three Ready sites and CPU readings.
 
 ## 02 · Deploy two UPFs
 
-**AWS only.** Inspect the [Helm post-renderer](assets/topology.py). It adds a second UPF, a separate service selector, a second gNB and a second SMF path. It reads the same charts and pinned images as Workshop 2. Create a private rendering directory.
+**AWS only.** Inspect the [Helm post-renderer](assets/topology.py). It adds a second UPF, a separate service selector, a second gNB and a second SMF path. The receiver reuses the [Workshop 4 shaper container](../04-agentic-5g-with-bedrock-agentcore/assets/festival-shaper.yaml) without deploying Workshop 4. Its filter requires `NET_ADMIN` and support for `sch_ingress`, `cls_u32` and `act_police` on the receiver worker.
+
+Create a private rendering directory. Save the three printed declarations for cleanup.
 
 ```bash
 export RUN=$(mktemp -d)
+declare -p RUN CTX CHARTS
 export RENDER="$RUN/render"
 printf '#!/bin/bash\nexec python3 -B "%s"\n' "$W6/assets/topology.py" >"$RENDER"
 chmod 700 "$RENDER"
@@ -101,8 +119,16 @@ kubectl -n "$NS" get pods -o wide
 | central | `010203` | `10.60.0.0/16` | `free5gc-helm-free5gc-upf-upf` |
 | edge-a | `112233` | `10.61.0.0/16` | `w6-edge` |
 
+Define these helpers for this terminal. `k6` targets the lab namespace and `tc6` runs traffic control in the receiver you'll create in chapter 04.
+
 ```bash
-k6() { kubectl --context "$CTX" -n free5gc "$@"; }
+k6() { kubectl --context "${CTX:?}" -n free5gc "$@"; }
+tc6() { k6 exec deploy/control-center -c shaper -- tc "$@"; }
+```
+
+Check the two UPF services and the SMF log.
+
+```bash
 k6 get endpointslices -l kubernetes.io/service-name=free5gc-helm-free5gc-upf-upf-service
 k6 get endpointslices -l kubernetes.io/service-name=w6-edge-service
 k6 logs deploy/free5gc-helm-free5gc-smf-smf -c smf | grep -E 'Workshop 6|PFCP|Association' | tail -20
@@ -123,7 +149,9 @@ k6 create -f "$RUN/receiver.yaml"
 k6 rollout status deploy/control-center --timeout=3m
 ```
 
-Match each gNB's N3 peer with the correct UPF. Check N2 setup for both. Use [Workshop 2 subscriber setup](../02-5g-core-on-eks/05-ran-connectivity/README.md#2-add-the-camera-subscriber) with the original camera identity for this ambulance.
+Match each gNB's N3 peer with the correct UPF. Check N2 setup for both.
+
+Use [Workshop 2 subscriber setup](../02-5g-core-on-eks/05-ran-connectivity/README.md#2-add-the-camera-subscriber) **only** for Webconsole access, the camera identity and authentication fields. Before saving, use the settings below. **Keep SD `112233`** for the ambulance's second path.
 
 1. Keep **both** slices, SD `010203` and `112233`, with `internet` on each. Check **Default S-NSSAI** on **both**. Simply keeping the second section can leave that box unchecked. Each simulated gNB advertises only its own slice.
 2. Set subscriber and session uplink limits above 5.6 Mbit/s. Leave static IPv4 disabled on both slices. When editing, clear the checkbox beside each empty IPv4 address before updating.
@@ -133,11 +161,23 @@ Sign out and stop the Webconsole port forward. Skip the manual UE start. The con
 
 ## 05 · Compare the candidates
 
-Replay the original complaint. Read `probes` in the report. Which path would you exclude before ranking the rest?
+**Replay.** Reproduce the original complaint.
 
 ```bash
 lab6 replay congestion
 ```
+
+Each run prints an `Evidence` directory. Define this helper once. At the prompt, paste the directory printed for `congestion`, omitting the word `Evidence`.
+
+```bash
+report6() {
+  read -r -p 'Evidence directory: ' CASE6 &&
+    python3 -m json.tool "${CASE6:?}/selection-report.json"
+}
+report6
+```
+
+Run `report6` with the corresponding directory whenever you inspect a trial. After reconnecting, redefine `report6` in the new shell. Check `mode`, `case` and `profile` first. Read `probes`. Which path would you exclude before ranking the rest?
 
 | Fictional UPF | RTT (ms) | Receiver (Mbit/s) | Load index | Loss |
 | --- | ---: | ---: | ---: | ---: |
@@ -151,12 +191,12 @@ Central misses two limits. Both edges qualify. Each fictional probe sends at its
 
 ```bash
 central_ip=$(k6 get pod -l nf=upf -o jsonpath='{.items[0].status.podIP}')
-echo "${central_ip:?}"
-tc6() { k6 exec deploy/control-center -c shaper -- tc "$@"; }
+rx_uid=$(k6 get pod -l app=control-center -o jsonpath='{.items[*].metadata.uid}')
+printf 'central_ip=%q rx_uid=%q\n' "${central_ip:?}" "${rx_uid:?}"
 tc6 qdisc show dev eth0
 ```
 
-Match the printed IP with Central from chapter 03. Stop if `ingress` or `clsact` is present.
+Match the printed IP with Central from chapter 03. Expect exactly one receiver Pod UID. Save the line with `central_ip` and `rx_uid` privately for cleanup. Stop if `ingress` or `clsact` is present.
 
 ```bash
 tc6 qdisc add dev eth0 handle ffff: ingress &&
@@ -170,7 +210,17 @@ Expect preference `6006` and rate `3Mbit`. In the `u32` output, `match XXXXXXXX/
 
 ## 06 · Rank only eligible paths
 
-Read [the policy](assets/policy.py). First remove unhealthy paths and paths that miss even one hospital limit. Higher scores win among the survivors.
+The local `choose` function in [policy.py](assets/policy.py) determines how Edge A scores. First remove unhealthy paths and paths that miss even one hospital limit. Higher scores win among the survivors.
+
+<details><summary>Which other policies matter to a 5G operator?</summary>
+
+| Policy | Question | Where to look |
+| --- | --- | --- |
+| 5G policy control | Which rules should 5G control plane functions enforce? | The [Policy Control Function (PCF)](https://www.etsi.org/deliver/etsi_ts/123500_123599/123501/18.11.00_60/ts_123501v181100p.pdf#page=527). This exercise leaves PCF rules unchanged. |
+| IAM policy | Which AWS API calls may a principal make? | [Workshop 2](../02-5g-core-on-eks/03-deploy-5g-core/README.md#optional-check-of-your-kubernetes-permissions) also explains Kubernetes permissions. |
+| AgentCore Policy | May this caller invoke a Gateway tool with these arguments? | Workshop 7 uses a separate traffic profile. The selector here runs locally. |
+
+</details>
 
 | Component | Value | Video weight | Streaming weight |
 | --- | --- | ---: | ---: |
@@ -186,7 +236,7 @@ lab6 replay nearest
 lab6 replay nearest --profile stream
 ```
 
-The first decision selects `edge-a`. With streaming weights Central's higher measured rate wins. Compare `decision.candidates`. Would the new weights rescue Central in the congestion case?
+Use `report6` twice, once for each `nearest` directory. Compare `decision.candidates`. The `video` profile selects `edge-a`. With streaming weights Central's higher measured rate wins. Would the new weights rescue Central in the congestion case?
 
 <details><summary>Show answer</summary>
 
@@ -198,6 +248,14 @@ No. The hard limits apply before any weights. A faster response on one metric ca
 
 For replay, compare `decision.selected` and `actual_upf`. The second field stays null until a receiver identifies a real path. The weight and switch-margin experiments use replay. With the live filter active, usually only one path qualifies.
 
+This lab assumes one operator authorized for both profiles. The prompts confirm the operator's choices.
+
+<details><summary>Could you probe Edge A if it belonged to another tenant?</summary>
+
+A probe itself establishes a session. In a shared deployment, check the authenticated tenant's permitted profiles before probing and confirm access again before switching. Bind any required approval to the subscriber, target profile and fresh decision. The local prompts do not implement tenant checks.
+
+</details>
+
 **AWS only.** Reserve the subscriber and receiver for this test. The [controller](assets/network.py) probes Edge A first, then establishes Central as the current session. Each probe checks the UE pool, the UPF return route, five pings and a 30-second UDP receiver report.
 
 ```bash
@@ -206,7 +264,7 @@ lab6 live --context "${CTX:?}"
 
 1. Check both UPF addresses and type `PROBE <context>`. Wait for the two samples. Look for a `10.61` UE followed by a `10.60` UE.
 2. Read the exclusions. Central should miss throughput and loss. If Edge A qualifies, type `SELECT <context> edge-a` to release Central, establish a fresh session and retest. Press Enter at either prompt to decline (`CANCELLED`, exit code 1). The controller rejects a decision older than five minutes from the end of the first probe session.
-3. The controller checks the original profile again if the selected path fails. Every test session closes after its measurement. The report represents a completed trial. No subscriber policy changes persist.
+3. If the decision keeps Central or no path qualifies, there is no `SELECT` prompt. If a switch fails, the controller rechecks Central only when it can confirm the topology and close the previous session safely. It closes each test session before returning. No subscriber policy changes persist.
 
 | Observation | What to check |
 | --- | --- |
@@ -214,7 +272,7 @@ lab6 live --context "${CTX:?}"
 | `RENEGOTIATE` | Check whether both probes failed the limits or the fallback also failed verification. |
 | `No Network Slices Available` in `edge-ue.log` or `No AllowedNssai` in the AMF log | Reopen the subscriber and verify **Default S-NSSAI** is checked for both `010203` and `112233`. Check each gNB's advertised SD. |
 | Route or peer mismatch | On the selected UPF, `ip route get <UE-address>` must use `upfgtp`. Check `iptables -t nat -S POSTROUTING` for a MASQUERADE rule covering that UPF's UE pool on `eth0`. |
-| `INCONCLUSIVE` | Read the case logs. Check both PFCP associations, subscriber slices and CPU metrics. |
+| `INCONCLUSIVE` | Read `error` and the case logs. A topology change or an unconfirmed UE shutdown stops the trial. Check the UE before retrying. |
 
 Never start a second UE while one is attached. Follow [cleanup](#10--clean-up) if a process remains.
 
@@ -222,25 +280,34 @@ Never start a second UE while one is attached. Follow [cleanup](#10--clean-up) i
 
 **Replay.** Open `selection-report.json` for `congestion`. Compare `after` with the three hospital limits. The receiver peer, iperf3 log and interruption time are available only for real trials.
 
-**AWS only.** Match `after.receiver_peer` with the Edge UPF address from chapter 03 and the peer in `selected-iperf.json`. A successful switch reports `actual_upf` as `edge-a` and `SATISFIED`. Compare both measurements with all three limits. If the controller tested a fallback, `actual_upf` identifies the selected trial and `fallback_upf` identifies the recovery trial.
+**AWS only.** Use `report6` with the live `Evidence` directory. Read `status` first. With `CANCELLED` or `INCONCLUSIVE`, a populated `actual_upf` alone cannot establish success. Check [chapter 07](#07--apply-the-selection) and proceed to [cleanup](#10--clean-up).
 
-`interruption_s` spans the last successful Central ping observed by the controller to its first successful Edge ping. It includes kubectl latency, UE restart, registration and route setup. It excludes operator review. Use it as a lab estimate of the service gap.
+| Outcome | Evidence |
+| --- | --- |
+| `SATISFIED` after a switch | Compare `before` and `after` with all three limits. Expect `actual_upf` to be `edge-a`. Match `after.receiver_peer` with the Edge A Pod IP from chapter 03 and the `connected to` address in `selected-iperf.json` under `server_output_text`. |
+| `KEPT` | The controller reuses the Central probe. Check `central-iperf.json`. No selected session runs. |
+| `RESTORED` or `RENEGOTIATE` | Check `decision.candidates`. If a fallback ran, compare `fallback` with the limits and verify `fallback_upf` against `fallback-iperf.json`. A failed switch can leave `selection_error` without an `after` measurement. |
+
+For a switch, `interruption_s` spans the last successful Central ping observed by the controller to its first successful Edge ping. It includes kubectl latency, UE restart, registration and route setup. It excludes operator review. Use it as a lab estimate of the service gap.
 
 In one AWS trial, the receiver measured 2.948 Mbit/s with 47.35% loss on Central and 5.600 Mbit/s with 0% loss on Edge A, with a mean Edge A RTT of 1.263 ms and a 15.026 s interruption. This single observation establishes neither a performance guarantee nor the maximum path capacity.
 
-**AWS only.** Check that the Central-only filter recorded drops and the test interface is gone.
+**AWS only.** After the Central probe, check that the filter recorded drops. Then [clean up](#10--clean-up).
 
 ```bash
 tc6 -s filter show dev eth0 ingress
-k6 exec deploy/fru-freeranue-ue -c ue -- ip -o -4 addr
 ```
 
 ## 09 · Explain failure and recovery
 
+**Replay.** Use `report6` with each printed directory. If the loop stops early, inspect the last report for an error before continuing.
+
 ```bash
-for case6 in failure unstable shared impossible regression; do
-  lab6 replay "$case6" || break
-done
+(
+  for case6 in failure unstable shared impossible regression; do
+    lab6 replay "$case6" || exit 1
+  done
+)
 ```
 
 | Case | Expected result | Question to answer from the report |
@@ -257,18 +324,53 @@ Central wins after Edge A fails. In `unstable`, Edge A leads by just 0.0133. In 
 
 </details>
 
-**Capstone.** Optionally replace the worksheet with a private Workshop 5 `agreement.json`. Run `lab6 --agreement /absolute/path/to/agreement.json replay congestion`. The CLI checks that both owners accepted rates within the Workshop 5 limits and records the source. This exercise carries forward the ambulance floor only. Its probes always offer 5.6 Mbit/s, so they do not verify a different negotiated rate. A prior agreement gives no authority to start a new trial.
+**Capstone.** Optionally replace the worksheet with a private Workshop 5 `agreement.json`. Run `lab6 --agreement /absolute/path/to/agreement.json replay congestion`. The CLI checks the recorded votes and rates against Workshop 5 limits. Use `report6` to find the source in `terms`. The replay measurements stay the same. A prior agreement gives no authority to start a new trial.
 
-In `shared`, all candidates face the same constraint. Return to negotiation or escalate if the owners cannot lower their demands. In `regression`, 4% loss after selection triggers a return to the original path. A live fallback that still misses the SLA requires renegotiation.
+If all paths share a constraint or a live fallback still misses the limits, return to negotiation or escalate.
 
 **Advanced challenge.** Where would the selection logic move if the SMF could consume fresh path measurements during session establishment? Identify the telemetry, failure handling and continuity tests needed before considering anchor relocation.
 
 ## 10 · Clean up
 
-Replay creates local reports only. Keep the evidence you need private. For AWS, finish these steps even if a test stopped early. Keep the original terminal. After a disconnect, restore the lab profile, Region, kubeconfig and `CTX`, then redefine `k6` and `tc6` from chapters 03 and 05.
+**Replay.** Keep the evidence you need private. To continue with the live lab, return to [the AWS steps in chapter 01](#aws-only--prepare-the-cluster). Otherwise remove your local case directory after checking its path.
 
-1. Confirm the account and context in [Workshop 2 cleanup](../02-5g-core-on-eks/09-cleanup/README.md#1-confirm-ownership). Stop the controller. Check the UE. If a test process remains, remove the dedicated `fru` release in the following cleanup step before starting any other lab.
-2. If you added the filter, use the original `central_ip` from chapter 05. After a disconnect, recover that address from your saved records or `upfs.central` in the live report.
+**AWS only.** Finish these steps even if a test stopped early. Keep the original terminal.
+
+<details><summary>Recover the terminal after a disconnect</summary>
+
+Restore the [two Workshop 2 export lines](../02-5g-core-on-eks/01-eks-cluster/self-paced.md#2-launch-the-prerequisites) and [restart the relay](../02-5g-core-on-eks/01-eks-cluster/README.md#4-verify-the-cluster) if needed. In a prepared lab, restore your original profile or role, Region, cluster, namespace, kubeconfig and Workshop 2 paths instead.
+
+Paste the saved chapter 01 export and chapter 02 declarations. Redefine `k6` and `tc6` from [chapter 03](#03--check-the-smf-paths) and `report6` from [chapter 05](#05--compare-the-candidates). Restore the saved `central_ip` and `rx_uid` assignments. The original Central address is also in `upfs.central` in the live report. Do not repeat the chapter 05 lookups to recreate those values. The Pods may have changed.
+
+</details>
+
+1. Stop the controller. [Confirm ownership in Workshop 2](../02-5g-core-on-eks/09-cleanup/README.md#1-confirm-ownership). Check that `CTX` matches the current context. If you installed the radio release, check for both the UE tunnel and the simulator process.
+
+```bash
+k6 exec deploy/fru-freeranue-ue -c ue -- sh -ec '
+  ip -o link show
+  for file in /proc/[0-9]*/comm; do
+    read -r name < "$file"
+    if [ "$name" = free-ran-ue ]; then echo "UE process still running"; fi
+  done'
+```
+
+Expect no `ueTun0` and no process warning. If either remains, remove the dedicated `fru` release in step 3 before starting another lab.
+
+2. If you never added an ingress qdisc, skip to step 3. Otherwise compare the saved receiver UID with the current one.
+
+```bash
+echo "Original receiver: ${rx_uid:?}"
+k6 get pod -l app=control-center -o custom-columns='NAME:.metadata.name,UID:.metadata.uid'
+```
+
+If the original Pod is gone, its traffic controls are gone with it. Skip to step 3 and leave any replacement Pod's rules alone. Continue only with one matching Pod and a successful lookup.
+
+```bash
+tc6 qdisc show dev eth0
+```
+
+If `ingress` is already absent, skip to step 3. Otherwise verify that you added the `ffff:` ingress qdisc in chapter 05. Check its filters against the original Central address.
 
 ```bash
 echo "${central_ip:?Use the original Central UPF address}"
@@ -276,14 +378,14 @@ printf '%02x%02x%02x%02x\n' ${central_ip//./ }
 tc6 -s filter show dev eth0 ingress
 ```
 
-Match the eight hex digits to the value before `/ffffffff at 12`. Confirm preference `6006` and rate `3Mbit`. Stop if the listing fails or you cannot identify your rule. Remove only the confirmed lab filter.
+If the filter listing succeeds and is empty, skip filter deletion. Otherwise match the eight hex digits to the value before `/ffffffff at 12`. Confirm preference `6006` and rate `3Mbit`. Stop if any listing fails or you cannot identify your rule. Remove only the confirmed lab filter.
 
 ```bash
 tc6 filter del dev eth0 parent ffff: protocol ip pref 6006
 tc6 filter show dev eth0 ingress
 ```
 
-If the final listing succeeded and was empty, remove the qdisc and verify that `ingress` is gone.
+Only remove your own ingress qdisc on the original Pod after a successful, empty filter listing. Verify that `ingress` is gone.
 
 ```bash
 tc6 qdisc del dev eth0 ingress
@@ -291,6 +393,6 @@ tc6 qdisc show dev eth0
 ```
 
 3. Complete [Workshop 2 cleanup steps 2–4](../02-5g-core-on-eks/09-cleanup/README.md#2-remove-lab-workloads). The receiver has the same name as in Workshop 2. Helm owns both gNBs in `fru` and both UPFs in `free5gc-helm`. Removing the namespace deletes the temporary subscriber database. Verify that the namespace and lab workloads are gone before deleting infrastructure.
-4. For self-paced infrastructure, confirm that the cluster, instances, volumes, relay, NAT gateway, public address, VPC and stack are gone. In a hosted lab follow the organizer's handback instructions. Remove the private render directory after checking its path.
+4. For self-paced infrastructure, confirm that the cluster, instances, volumes, relay, NAT gateway, public address, VPC and stack are gone. In a hosted lab follow the organizer's handback instructions. If you activated the lab virtual environment, run `deactivate`. After verifying the paths and saving the evidence you need, remove your private render directory and local case directory.
 
 [Return to all workshops](../README.md)
