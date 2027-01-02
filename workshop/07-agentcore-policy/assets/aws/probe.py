@@ -36,7 +36,7 @@ def unpack(reply):
     return json.loads(result["content"][0]["text"])
 
 
-def client(region, url, session, role="Caller"):
+def client(region, url, session, role="Caller", *, policy_session=None):
     from botocore.auth import SigV4Auth
     from botocore.awsrequest import AWSRequest
     from botocore.httpsession import URLLib3Session
@@ -55,6 +55,8 @@ def client(region, url, session, role="Caller"):
             method="POST", url=url, data=json.dumps(body).encode(),
             headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
                      "MCP-Protocol-Version": MCP_VERSION})
+        if policy_session:
+            request.headers["x-amzn-bedrock-agentcore-policy-session-id"] = policy_session
         signer.add_auth(request)
         response = transport.send(request.prepare())
         if response.status_code != 200:
@@ -113,10 +115,10 @@ def exercise(reader, operator, mode):
     check(reader(read), baseline)
 
 
-def assume(sts, arn, region):
+def assume(sts, arn, region, session_name="Lab7Probe"):
     import boto3
 
-    credentials = sts.assume_role(RoleArn=arn, RoleSessionName="Lab7Probe")["Credentials"]
+    credentials = sts.assume_role(RoleArn=arn, RoleSessionName=session_name)["Credentials"]
     return boto3.Session(
         aws_access_key_id=credentials["AccessKeyId"],
         aws_secret_access_key=credentials["SecretAccessKey"],

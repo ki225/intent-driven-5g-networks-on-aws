@@ -1,0 +1,381 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Workshop 9 - require recent evidence and approval for a synthetic traffic change
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+Parameters:
+  TesterArn:
+    Type: String
+    Description: Same-account IAM role or user ARN allowed to assume the operator role
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:(role|user)/[a-zA-Z0-9+=,.@_/-]+'
+  ApproverArn:
+    Type: String
+    Description: Separate same-account IAM role or user ARN allowed to record the decision
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:(role|user)/[a-zA-Z0-9+=,.@_/-]+'
+
+Rules:
+  SeparateCallers:
+    Assertions:
+      - Assert: !Not [!Equals [!Ref TesterArn, !Ref ApproverArn]]
+        AssertDescription: Choose two different IAM principals.
+
+Resources:
+  Profiles:
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Store snapshots, change requests, approvals and the traffic override.
+        must: [Keep this disposable table isolated from existing deployments.]
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+
+  ToolRole:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Check approval and consume the request in the profile transaction.
+        must: [Keep approval records read-only for Lambda.]
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LabRecords
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:ConditionCheckItem]
+                Resource: !GetAtt Profiles.Arn
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt Profiles.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['snapshot#*', 'change#*', profile]
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: dynamodb:DeleteItem
+                Resource: !GetAtt Profiles.Arn
+                Condition:
+                  ForAllValues:StringEquals:
+                    dynamodb:LeadingKeys: [profile]
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ToolLogs.Arn
+
+  ToolLogs:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Bound the lifetime of synthetic lab logs.
+        must: [Match the Lambda function name.]
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-tool
+      RetentionInDays: 1
+
+  Tool:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Run the same validation as the local replay.
+        must: [Embed tool.py as index.py.]
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-tool
+      Handler: index.handler
+      Runtime: python3.13
+      Code:
+        ZipFile: '@tool.py@'
+      Timeout: 15
+      Role: !GetAtt ToolRole.Arn
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Profiles
+
+  Engine:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Attach a dedicated policy set to one sandbox.
+        must: [Keep the generated alphanumeric stack name.]
+    Type: AWS::BedrockAgentCore::PolicyEngine
+    Properties:
+      Name: !Ref AWS::StackName
+
+  GatewayRole:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Authorize requests and invoke only the lab target.
+        must: [Scope evaluation to the engine and the lab gateway.]
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: bedrock-agentcore.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${AWS::StackName}-*
+      Policies:
+        - PolicyName: InvokeAndAuthorize
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt Tool.Arn
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:AuthorizeAction
+                  - bedrock-agentcore:PartiallyAuthorizeActions
+                  - bedrock-agentcore:GetPolicyEngine
+                Resource:
+                  - !GetAtt Engine.PolicyEngineArn
+                  - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${AWS::StackName}-*
+
+  Gateway:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Enforce the operator workflow on signed MCP requests.
+        must: [Keep enforcement on throughout the lab.]
+    Type: AWS::BedrockAgentCore::Gateway
+    Properties:
+      Name: !Ref AWS::StackName
+      ProtocolType: MCP
+      ProtocolConfiguration:
+        Mcp:
+          SupportedVersions: ['2025-11-25']
+      AuthorizerType: AWS_IAM
+      RoleArn: !GetAtt GatewayRole.Arn
+      PolicyEngineConfiguration:
+        Arn: !GetAtt Engine.PolicyEngineArn
+        Mode: ENFORCE
+
+  SessionAccess:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Let the Gateway obtain a workload token for this policy session.
+        must: [Scope access to the default directory and this Gateway identity.]
+    Type: AWS::IAM::Policy
+    Properties:
+      Roles: [!Ref GatewayRole]
+      PolicyName: SessionIdentity
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: bedrock-agentcore:GetWorkloadAccessToken
+            Resource:
+              - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default
+              - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default/workload-identity/${Gateway.GatewayIdentifier}*
+
+  Target:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Publish the six operations as typed MCP tools.
+        must: [Keep the traffic prefix in sync with the Dogwood actions.]
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    DependsOn: SessionAccess
+    Properties:
+      Name: traffic
+      GatewayIdentifier: !GetAtt Gateway.GatewayIdentifier
+      CredentialProviderConfigurations:
+        - CredentialProviderType: GATEWAY_IAM_ROLE
+      TargetConfiguration:
+        Mcp:
+          Lambda:
+            LambdaArn: !GetAtt Tool.Arn
+            ToolSchema:
+              InlinePayload:
+                - Name: get_snapshot
+                  Description: Read a synthetic traffic snapshot
+                  InputSchema: {Type: object}
+                  OutputSchema:
+                    Type: object
+                    Properties:
+                      snapshot_id: {Type: string}
+                    Required: [snapshot_id]
+                - Name: create_change_request
+                  Description: Propose a pair of rates for this snapshot
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      snapshot_id: {Type: string}
+                      ambulance_kbps: {Type: integer}
+                      festival_kbps: {Type: integer}
+                    Required: [snapshot_id, ambulance_kbps, festival_kbps]
+                - Name: get_approval_status
+                  Description: Check whether the approver accepted this change
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      change_id: {Type: string}
+                    Required: [change_id]
+                  OutputSchema:
+                    Type: object
+                    Properties:
+                      approved: {Type: boolean}
+                    Required: [approved]
+                - Name: get_traffic_profile
+                  Description: Read the lab profile
+                  InputSchema: {Type: object}
+                - Name: apply_traffic_profile
+                  Description: Store two sending rates in the lab table
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      change_id: {Type: string}
+                      snapshot_id: {Type: string}
+                      ambulance_kbps: {Type: integer}
+                      festival_kbps: {Type: integer}
+                    Required: [change_id, snapshot_id, ambulance_kbps, festival_kbps]
+                - Name: restore_traffic_profile
+                  Description: Clear the lab override
+                  InputSchema: {Type: object}
+
+  Operator:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Represent the caller applying a negotiated pair.
+        must: [Use a separate identity from the approver.]
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {AWS: !Ref TesterArn}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:PrincipalAccount: !Ref AWS::AccountId
+
+  Approver:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Record the independent decision for a change request.
+        must: [Allow no writes to requests or profiles.]
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {AWS: !Ref ApproverArn}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:PrincipalAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: RecordDecision
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !GetAtt Profiles.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['change#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt Profiles.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['approval#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+
+  TestAccess:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Allow the operator to call only the Gateway.
+        must: [Wait for all three policies before granting Gateway access.]
+    Type: AWS::IAM::Policy
+    DependsOn: LimitAttempts
+    Properties:
+      Roles: [!Ref Operator]
+      PolicyName: OnlyViaGateway
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: bedrock-agentcore:InvokeGateway
+            Resource: !GetAtt Gateway.GatewayArn
+
+  Operate:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Allow the operator to gather evidence, propose a change and restore the profile.
+        must: [Keep apply out of this permit.]
+    Type: AWS::BedrockAgentCore::Policy
+    DependsOn: Target
+    Properties:
+      PolicyEngineId: !GetAtt Engine.PolicyEngineId
+      Name: Operate
+      ValidationMode: FAIL_ON_ANY_FINDINGS
+      EnforcementMode: ACTIVE
+      Definition:
+        Policy:
+          Statement: !Sub '@operate.dogwood@'
+
+  Apply:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Require the snapshot and the affirmative decision in the same policy session.
+        must: [Match the snapshot and change IDs.]
+    Type: AWS::BedrockAgentCore::Policy
+    DependsOn: Operate
+    Properties:
+      PolicyEngineId: !GetAtt Engine.PolicyEngineId
+      Name: Apply
+      ValidationMode: FAIL_ON_ANY_FINDINGS
+      EnforcementMode: ACTIVE
+      Definition:
+        Policy:
+          Statement: !Sub '@apply.dogwood@'
+
+  LimitAttempts:
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Count apply requests in the session, including the current attempt.
+        must: [Keep restoration available after the limit.]
+    Type: AWS::BedrockAgentCore::Policy
+    DependsOn: Apply
+    Properties:
+      PolicyEngineId: !GetAtt Engine.PolicyEngineId
+      Name: LimitAttempts
+      ValidationMode: FAIL_ON_ANY_FINDINGS
+      EnforcementMode: ACTIVE
+      Definition:
+        Policy:
+          Statement: !Sub '@limit.dogwood@'
+
+Outputs:
+  Url:
+    Value: !GetAtt Gateway.GatewayUrl
+  Table:
+    Value: !Ref Profiles
+  Operator:
+    Value: !GetAtt Operator.Arn
+  Approver:
+    Value: !GetAtt Approver.Arn
+  EngineId:
+    Value: !GetAtt Engine.PolicyEngineId
+  GatewayId:
+    Value: !GetAtt Gateway.GatewayIdentifier

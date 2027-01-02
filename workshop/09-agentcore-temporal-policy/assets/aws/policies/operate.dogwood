@@ -1,0 +1,11 @@
+permit(
+    principal == AgentCore::IamEntity::"arn:${AWS::Partition}:sts::${AWS::AccountId}:assumed-role/${Operator}",
+    action in [
+        AgentCore::Action::"traffic___get_snapshot",
+        AgentCore::Action::"traffic___create_change_request",
+        AgentCore::Action::"traffic___get_approval_status",
+        AgentCore::Action::"traffic___get_traffic_profile",
+        AgentCore::Action::"traffic___restore_traffic_profile"
+    ],
+    resource == AgentCore::Gateway::"${Gateway.GatewayArn}"
+);
