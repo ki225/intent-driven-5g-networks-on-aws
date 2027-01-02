@@ -2,9 +2,10 @@
 
 # Authorize 5G traffic profile changes with Amazon Bedrock AgentCore Policy
 
-A hospital and a festival have agreed to send **5,500 and 1,700 Kbit/s**.
+An ambulance will send video to the hospital at **5,500 Kbit/s**. The
+festival next door will stream the concert at **1,700 Kbit/s**.
 A reader and an operator submit identical requests. Should both requests
-change the rates? What if the operator adds just **1 Kbit/s**?
+change the rates? What if the operator gives the festival just **1 Kbit/s** more?
 
 Use those three calls to locate the decision that stops each unsafe write.
 You will inspect the caller, the Gateway decision, the backend response and
@@ -12,16 +13,12 @@ the stored profile separately.
 
 | Path | Requirements | What you can verify |
 | --- | --- | --- |
-| First pass · Replay, about 60 min | Bash and Python 3.10+ | Complete chapters 00–10 here. Python simulates IAM and Gateway decisions and runs the backend checks with an in-memory store. |
+| First pass · Replay, about 60 min | Bash on Linux or WSL and Python 3.10+ | Complete chapters 00–10 here. Python simulates IAM and Gateway decisions and runs the backend checks with an in-memory store. |
 | Second pass · Full lab, about 175 min including replay | [Dedicated AWS sandbox](assets/AWS.md) | Follow steps 1–6 in the AWS guide. Test signed MCP calls, Cedar policies on AgentCore Gateway, Lambda and a disposable DynamoDB table. |
 
-The chapter times cover both passes. Allow extra time for AWS to provision and delete resources.
+Allow extra time for AWS to provision and delete resources.
 With **35 extra minutes** (210 total), [trace the two callers](assets/AWS.md#prepare-for-tracing).
 Decide before the first AWS probe. You need a sandbox with CloudWatch Transaction Search enabled.
-
-> **Lab validation.** We ran replay and tested the AWS path in `us-east-1`
-> on 2027-01-02 (UTC). We verified signed requests in both Gateway modes
-> and checked the stored profile. See [the observed results](assets/AWS.md#5-inspect-decisions).
 
 You can start here. [Workshop 4](../04-agentic-5g-with-bedrock-agentcore/README.md)
 explains snapshot reads. [Workshop 5](../05-multi-agent-negotiation/README.md)
@@ -32,7 +29,7 @@ modifies a UE, changes a 5G QoS policy or measures service delivery.
 
 ## 00. Identify the risk
 
-**10 min.** The simulated senders each start at 6,000 Kbit/s. They share an
+The simulated senders each start at 6,000 Kbit/s. They share an
 8,000 Kbit/s link. Reserve 800 Kbit/s for overhead and variation. That leaves
 7,200 Kbit/s for a negotiated pair. The initial 6,000/6,000 represents
 offered load before control, so it deliberately exceeds the budget.
@@ -59,20 +56,22 @@ synthetic evidence. Keep those permissions out of the test roles.
 
 ## 01. Prepare the lab
 
-**15 min.** From the repository root, enter the lab and stay in `assets`.
-Run the offline tests first. They need no AWS credentials.
+Start at the repository root in Bash on Linux or WSL. Stay in `assets`
+for both passes. Read one snapshot first. Replay needs no AWS credentials.
 
 ```bash
 cd workshop/07-agentcore-policy/assets
-python3 -B -m unittest -v test_lab test_authorization
+python3 -B lab.py replay read --json
 ```
 
-Expect `OK`. Each replay starts a new trial. A successful command can contain
-an expected denial. Keep the terminal open through [cleanup](#10-clean-up).
+Find the `reader` role and the `get_snapshot` action. The simulated
+Gateway returns `ALLOW` and the tool returns `OK`. Compare `before` and
+`after`. A read leaves both rates unchanged. Each replay starts a new
+trial. A successful command can include an expected denial.
 
 ## 02. Inspect the tools
 
-**10 min.** Compare the read-only `get_snapshot` in
+Compare the read-only `get_snapshot` in
 [Workshop 4](../04-agentic-5g-with-bedrock-agentcore/assets/aws/template.yaml)
 with the four tools in [this lab's target](assets/aws/template.yaml).
 The table describes access in enforcement mode (`ENFORCE`).
@@ -92,7 +91,7 @@ even if you already know which tools appeared in the list.
 
 ## 03. Locate the Policy Engine
 
-**15 min.** Find `Engine`, `Gateway`, `Target` and `Tool` in the template.
+Find `Engine`, `Gateway`, `Target` and `Tool` in the template.
 Trace one request from the signed caller to the table. Which role actually
 writes the profile? Check `ToolRole` for the allowed DynamoDB key.
 
@@ -103,11 +102,26 @@ The Gateway role invokes the function. On the second pass you will
 Open [lab.py](assets/lab.py) and find `permitted`. It models the
 expected decisions in Python. Editing a Cedar file will **not** change replay.
 
-## 04. Write a read rule
+## 04. Compare the read permissions
 
-**20 min.** Follow [the Cedar exercise](assets/POLICIES.md) to build a permit
-from the caller, action and Gateway. Compare it with the supplied rule.
-Then hold both rates constant and change only the caller.
+Follow [the Cedar exercise](assets/POLICIES.md#start-with-one-read).
+Compare the permit for one reader with the shared rule. Can both callers
+read the current profile? Which field identifies the Gateway?
+
+## 05. Restrict the arguments
+
+The hospital needs at least 5,000 Kbit/s and the concert needs 1,000.
+Neither sender requests more than 6,000. Reserving the hospital minimum
+leaves at most 7,200 − 5,000 = 2,200 for the festival. Reserving the
+festival minimum leaves 6,200 for the ambulance, above its 6,000 request.
+
+| Field | Minimum | Maximum |
+| --- | ---: | ---: |
+| `ambulance_kbps` | 5,000 | 6,000 |
+| `festival_kbps` | 1,000 | 2,200 |
+
+Compare [the write permit and the four rate checks](assets/POLICIES.md#add-writes-and-a-hard-limit).
+Both ends of each range are allowed. Hold both rates constant and change only the caller.
 
 ```bash
 python3 -B lab.py replay reader-write --json
@@ -119,17 +133,7 @@ Both requests contain 5,500/1,700. For the reader, expect `DENY`, a
 `ALLOW`, `OK` and the new rates in `after`. The caller role comes from
 the simulated identity. On AWS it comes from the signed request.
 
-## 05. Restrict the arguments
-
-**20 min.** In [the forbid rule](assets/policies/forbid-unsafe-rates.cedar),
-match the principal to the operator in the write permit, then locate the
-four comparisons. The allowed intervals include both ends.
-All rates are integer Kbit/s.
-
-| Field | Minimum | Maximum |
-| --- | ---: | ---: |
-| `ambulance_kbps` | 5,000 | 6,000 |
-| `festival_kbps` | 1,000 | 2,200 |
+Now keep the operator and change the rates. All rates are integer Kbit/s.
 
 ```bash
 python3 -B lab.py replay ambulance-low
@@ -149,7 +153,7 @@ The two lower-bound cases are stopped earlier by the explicit forbid.
 
 ## 06. Protect writes and recovery
 
-**25 min.** Compare the [tool handler](assets/aws/tool.py) and
+Compare the [tool handler](assets/aws/tool.py) and
 [controller](assets/controller.py). A caller supplies a snapshot ID. The
 backend reads the corresponding capture time from the store. It rejects a
 future timestamp or evidence older than 180 seconds. The Lambda can change
@@ -160,14 +164,15 @@ python3 -B lab.py replay stale --json
 python3 -B lab.py replay restore --json
 ```
 
-The stale trial starts at the baseline. Restore starts from a separate
-5,500/1,700 fixture. It removes the override even if the original evidence
+The stale trial passes the Gateway. Expect `REJECTED` with `STALE_SNAPSHOT`
+and 6,000/6,000 in `after`. Restore starts from a separate 5,500/1,700
+fixture. Expect `OK` and 6,000/6,000. It removes the override even if the original evidence
 has expired. Restoring the initial load is a cleanup operation. It does
 not certify that both streams can be delivered.
 
 ## 07. Test the authorization boundaries
 
-**20 min.** Predict which layer will stop each write. Then run all ten cases.
+Predict which layer will stop each write. Then run all ten cases.
 
 ```bash
 python3 -B lab.py replay
@@ -199,7 +204,7 @@ last accepted pair in place. In replay, each row starts from its own fixture.
 
 ## 08. Compare logging with enforcement
 
-**15 min.** Predict which of these three trials will actually change the profile.
+Predict which of these three trials will actually change the profile.
 
 ```bash
 python3 -B lab.py replay reader-write --mode LOG_ONLY
@@ -215,9 +220,9 @@ Gateway-wide `LOG_ONLY` lets writes through even when a rule would deny them.
 
 ## 09. Investigate one decision
 
-**15 min.** For each of `reader-write`, `over-budget` and `stale`, record
+For each of `reader-write`, `over-budget` and `stale`, record
 the caller, arguments, Gateway decision, tool result and final profile.
-Use your JSON results from chapters 04–06. An unchanged profile alone cannot
+Use your JSON results from chapters 05–06. An unchanged profile alone cannot
 tell you which check stopped the write. On AWS, use the signed probe output
 for each request and [CloudWatch](assets/AWS.md#5-inspect-decisions) to
 compare the totals by mode.
@@ -251,11 +256,16 @@ Use the cases in chapter 07 or the [trace exercise](assets/AWS.md#trace-the-two-
 **One more case.** The reader restores the profile despite a deny decision.
 Which mode would explain both observations? Check chapter 08 before changing a rule.
 
+### Second pass on AWS
+
+If you finished replay and want to test the Cedar policies, stay in `assets`
+and follow [the AWS guide](assets/AWS.md#1-prepare) from step 1 through step 6.
+If you came here from the trace exercise, continue to [AWS cleanup](assets/AWS.md#6-clean-up).
+
 ## 10. Clean up
 
-**10 min.** Offline runs discard their in-memory state on exit. You can stop here.
+Offline runs discard their in-memory state on exit. You can stop here.
 
-For the full lab, stay in `assets` and follow [the AWS guide](assets/AWS.md#1-prepare)
-from setup through [cleanup](assets/AWS.md#6-clean-up), even if a trial stops early.
+If you started the AWS lab, [clean up](assets/AWS.md#6-clean-up) even if a trial stops early.
 Verify the restored baseline, then confirm removal of the isolated stack,
 Gateway workload identity and package bucket. Leave other workshops' resources alone.

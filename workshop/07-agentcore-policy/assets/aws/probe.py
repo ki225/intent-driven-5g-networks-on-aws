@@ -129,6 +129,18 @@ def assume(sts, arn, region):
         aws_session_token=credentials["SessionToken"], region_name=region)
 
 
+def check_stack(status, mode, restore_only, url, admin):
+    if status in ("CREATE_COMPLETE", "UPDATE_COMPLETE"):
+        return
+    if status != "UPDATE_ROLLBACK_COMPLETE" or not restore_only or mode != "ENFORCE":
+        raise RuntimeError(status)
+    # Stack outputs can lag the live Gateway after a failed mode switch.
+    gateway_id = url.split("/")[2].split(".")[0]
+    gateway = admin.client("bedrock-agentcore-control").get_gateway(gatewayIdentifier=gateway_id)
+    check(gateway["status"], "READY")
+    check(gateway["policyEngineConfiguration"]["mode"], "ENFORCE")
+
+
 def main():
     import boto3
     from botocore.exceptions import ClientError
@@ -148,13 +160,14 @@ def main():
     sts = admin.client("sts")
     check(sts.get_caller_identity()["Account"], account)
     stack = admin.client("cloudformation").describe_stacks(StackName=args.stack_id)["Stacks"][0]
-    if stack["StackStatus"] not in ("CREATE_COMPLETE", "UPDATE_COMPLETE"):
-        raise RuntimeError(stack["StackStatus"])
     outputs = {x["OutputKey"]: x["OutputValue"] for x in stack["Outputs"]}
+    if "Mode" not in outputs:
+        raise RuntimeError(stack["StackStatus"])
     check(outputs["Mode"], args.mode)
     if not re.fullmatch(rf"https://{stack_name}-[a-z0-9]+\.gateway\.bedrock-agentcore\."
                         rf"{region}\.amazonaws\.com/mcp", outputs["Url"]):
         raise RuntimeError("Unexpected Gateway URL")
+    check_stack(stack["StackStatus"], args.mode, args.restore_only, outputs["Url"], admin)
     if args.restore_only:
         session = assume(sts, outputs["Operator"], region)
         restore_profile(client(region, outputs["Url"], session, "Operator"))

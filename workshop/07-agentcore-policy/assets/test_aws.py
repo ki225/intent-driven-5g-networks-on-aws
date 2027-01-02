@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
 
-from aws.probe import BASELINE, MCP_VERSION, RATES, READ, WRITE, client, exercise, main, restore_profile, unpack
+from aws.probe import BASELINE, MCP_VERSION, RATES, READ, WRITE, check_stack, client, exercise, main, restore_profile, unpack
 from aws.render import render
 from aws.tool import handler
 from test_authorization import FakeDynamo
@@ -33,6 +33,23 @@ def statements():
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_rollback_only_allows_verified_recovery(self):
+        admin = Mock()
+        lookup = admin.client.return_value.get_gateway
+        args = ("UPDATE_ROLLBACK_COMPLETE", "ENFORCE", True, "https://lab-123.example/mcp", admin)
+        for status, mode in [("READY", "LOG_ONLY"), ("UPDATING", "ENFORCE")]:
+            lookup.return_value = dict(status=status, policyEngineConfiguration=dict(mode=mode))
+            with self.assertRaises(RuntimeError):
+                check_stack(*args)
+        lookup.return_value = dict(status="READY", policyEngineConfiguration=dict(mode="ENFORCE"))
+        check_stack(*args)
+        lookup.assert_called_with(gatewayIdentifier="lab-123")
+        for status, mode, restore in [("UPDATE_ROLLBACK_COMPLETE", "ENFORCE", False),
+                                      ("UPDATE_ROLLBACK_COMPLETE", "LOG_ONLY", True),
+                                      ("ROLLBACK_COMPLETE", "ENFORCE", True)]:
+            with self.assertRaises(RuntimeError):
+                check_stack(status, mode, restore, args[3], admin)
+
     def test_restore_fails_when_readback_disagrees(self):
         operator = Mock(side_effect=[dict(status="OK", **BASELINE), dict(status="OK", **RATES)])
         with self.assertRaises(RuntimeError):
