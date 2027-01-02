@@ -67,6 +67,8 @@ flowchart LR
 
 In offline replay, nothing outside the management host runs.
 
+Follow one request through four questions. Did the model capture the requirement? Does the local policy allow a useful test? Who can approve and run it? What did the receiver measure? Here the CLI trusts the lab operator and uses the operator's Kubernetes access on the live path. Workshop 7 adds a separate exercise in which AgentCore Gateway checks a caller's permission to change a stored traffic profile.
+
 ## 3GPP background and accuracy limits
 
 | Topic | What applies here |

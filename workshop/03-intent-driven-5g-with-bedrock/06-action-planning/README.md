@@ -8,8 +8,6 @@ Convert the gap into a bounded action the operator can inspect. The lab permits 
 
 ```bash
 lab plan
-cat proposal.json
-cat plan.json
 ```
 
 In live mode the second Converse call for this case receives the proposed load and four true-or-false values. The CLI checks whether the receiver met the throughput and RTT targets (`throughput_met`, `rtt_met`), whether the load is at or below the cap (`within_cap`), and whether it exceeds the baseline load (`increases_load`).
@@ -24,7 +22,11 @@ Inspect `proposal.json` first. For the accident replay, expect the following pro
 
 The local planner independently calculates the only permitted action. A mismatch, unexpected field, or modified rate stops planning. For example, the accident proposal of 6,000 Kbit/s **equals** the cap. If the baseline fell short at 1,200 Kbit/s and RTT is within policy, the correct action is `TEST`. A model that proposes `ESCALATE` here leaves no `plan.json`.
 
-Inspect `proposal-response.json` for the original live response. Keep the failed case for diagnosis. To retry the accident case, run `new_case accident --live` in the same shell and reuse the original table. For replay, run `new_case accident`. Restart at [chapter 02](../02-network-observability/README.md). Never change an escalation into an approval by editing a file.
+<details><summary>If the proposal fails validation</summary>
+
+Keep the failed case for diagnosis. Inspect `proposal-response.json` for the original live response if available. To retry the accident case, run `new_case accident --live` in the same shell and reuse the original table. For replay, run `new_case accident`. Restart at [chapter 02](../02-network-observability/README.md). Never change an escalation into an approval by editing a file.
+
+</details>
 
 In `plan.json` find `case_id`, `mode`, `action`, `reason`, `proposed_kbps`, `cap_kbps`, and `duration_s`. Review the embedded baseline and intent. The local planner evaluates the following rules in order.
 

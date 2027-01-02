@@ -328,7 +328,7 @@ class Cases(unittest.TestCase):
             self.assertIn(resource, setup)
         root = workshop.parents[1]
         index = (root / "README.md").read_text(encoding="utf-8")
-        for link in ("docs/architecture/5gcityverse-aws.png", f"workshop/{workshop.name}/README.md",
+        for link in ("docs/architecture/diagram.png", f"workshop/{workshop.name}/README.md",
                      f"workshop/{workshop.name}/10-cleanup/README.md"):
             self.assertIn(f"]({link})", index)
             self.assertTrue((root / link).is_file())

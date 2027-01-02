@@ -2,7 +2,7 @@
 
 # Prepare the workshop environment
 
-Use one Bash shell for the workshop. Start from the root of this repository. If you already have a Workshop 2 lab, use its terminal A. Each case gets a private directory under your home directory, outside the checkout.
+Use one Bash shell for the workshop. Start at the root of a complete checkout. If you already have a Workshop 2 lab, use its terminal A. Each case gets a private directory under your home directory, outside the checkout.
 
 ## 1. Prepare the CLI
 
@@ -11,7 +11,7 @@ umask 077
 export WS3="$PWD/workshop/03-intent-driven-5g-with-bedrock"
 test -f "$WS3/assets/lab.py" && echo "Workshop 3 found"
 export CASES=$(mktemp -d "$HOME/workshop3.XXXXXX")
-echo "$CASES"
+printf 'export CASES=%q WS3=%q\n' "${CASES:?}" "$WS3"
 python3 --version
 python3 -B "$WS3/assets/test_lab.py" -v
 lab() { python3 -B "$WS3/assets/lab.py" "$@"; }
@@ -23,14 +23,15 @@ new_case() {
 }
 ```
 
-Use Python 3.10 or later. Expect the tests to finish with `OK`. Keep the path printed by `pwd` after you initialize a case. If a step stops, read the error before proceeding. Use `new_case` to start again in a different directory.
+Use Python 3.10 or later. Expect the tests to finish with `OK`. Save the printed `export` line privately for cleanup. Each call to `new_case` moves you to a new directory. If a step fails, inspect the error before starting another case.
+
+**AWS lab** — Stay at the repository root and [continue to step 2](#2-check-the-model-before-provisioning-eks-aws-only). Only the replay path starts a case here.
 
 ### Offline replay
 
 ```bash
 new_case accident
 pwd
-cat case.json
 ```
 
 Check for `"mode": "offline"`. **Continue to chapter 02.** Skip every section marked *AWS only*. Replay loads a prepared translation and sample measurements. It never calls AWS or kubectl.
@@ -79,9 +80,16 @@ This check covers extraction only. In planning tests with accident, festival, an
 
 ## 3. Check the live network (AWS only)
 
-If you need a new cluster, complete [Workshop 2](../../02-5g-core-on-eks/README.md) through [chapter 06](../../02-5g-core-on-eks/06-city-traffic/README.md) in the same terminal A and Region. Set the test subscriber's uplink limit to at least **6 Mbit/s** for this workshop. Leave the UE running in terminal B. Keep the private API relay running if you use one.
+If you need a new cluster, start [Workshop 2](../../02-5g-core-on-eks/README.md) at the repository root in the same terminal A and Region. At [subscriber setup](../../02-5g-core-on-eks/05-ran-connectivity/README.md#2-add-the-camera-subscriber), use an uplink [aggregate maximum bit rate (AMBR)](https://free5gc.org/guide/Webconsole/Create-Subscriber-via-webconsole/) of at least **6 Mbit/s** for the `internet` DNN. This allows for the proposed load without guaranteeing a received rate. Complete Workshop 2 through [chapter 06](../../02-5g-core-on-eks/06-city-traffic/README.md).
 
-Finish the earlier test. You need one receiver, a working `ueTun0` route and the tagged UPF translation rule. If you continued through scaling, first restore the mapping as described in [Workshop 2, chapter 07](../../02-5g-core-on-eks/07-scaling-and-self-healing/README.md). Retain the Workshop 2 variables, including `LAB`, `TF`, `NS`, and any `STACK` and `RELAY_ID` used during setup.
+Wait for earlier traffic to finish. Leave the UE running in terminal B and the API relay open if you use one. Keep the Workshop 2 settings in terminal A, including `LAB`, `TF`, `NS`, and any `STACK` and `RELAY_ID`. You need one receiver, a route through `ueTun0`, and the tagged UPF translation rule.
+
+<details><summary>Reusing a Workshop 2 lab after subscriber setup or receiver scaling</summary>
+
+- If the existing uplink limit is at least 6 Mbit/s, leave the subscriber unchanged. For a lower limit on your dedicated test subscriber, run `unbind_receiver` in terminal A before stopping the UE with **Ctrl+C** in B. Update the existing subscriber in the Webconsole. Follow [Only the UE restarts](../../02-5g-core-on-eks/06-city-traffic/README.md#only-the-ue-restarts) to establish a fresh session and restore the mapping.
+- If you stopped after [scaling back to one receiver](../../02-5g-core-on-eks/07-scaling-and-self-healing/README.md#4-scale-out-and-back), wait for one Ready receiver. If you already restored and verified the mapping, keep it. Otherwise, in the original terminal A, run `unbind_receiver` to clear any saved mapping, then `RX=$(receiver_ip)` and `bind_receiver`. Verify the [route and tagged rule](../../02-5g-core-on-eks/06-city-traffic/README.md#2-route-only-the-test-flow) before continuing.
+
+</details>
 
 ```bash
 export AWS_REGION="${REGION:?Use the Workshop 2 Region}"
@@ -89,7 +97,6 @@ export CLUSTER="${CLUSTER:?Expected the Workshop 2 context alias}"
 export KUBECONFIG="${KUBECONFIG:?Use the dedicated lab kubeconfig}"
 aws sts get-caller-identity
 kubectl config current-context
-kubectl --context "$CLUSTER" -n free5gc get pods -o wide
 kubectl --context "$CLUSTER" -n free5gc auth can-i create pods --subresource=exec
 ```
 
@@ -107,14 +114,18 @@ The UE image must support `ping` and `iperf3 --bind-dev` with JSON receiver summ
 
 ## 4. Prepare the results table (AWS only)
 
+**Hosted event** — Ask the organizer for the existing table name. Set `TABLE_NAME` with `export TABLE_NAME=your-event-table`, replacing the example name. Skip to [Check the table](#check-the-table).
+
+**Self-managed lab** — Generate a unique name once. Keep the printed line with your lab profile and case directory path. If the shell closes, restore these settings in the original account for cleanup.
+
 ```bash
 export TABLE_NAME="city-intents-$(date -u +%Y%m%d%H%M%S)-$RANDOM"
-echo "$TABLE_NAME"
+printf 'export AWS_REGION=%q TABLE_NAME=%q\n' "${AWS_REGION:?}" "$TABLE_NAME"
 ```
 
 Review [iam-example.json](../assets/iam-example.json) with your administrator. Replace the uppercase placeholders with these values for a standard AWS partition. It illustrates the runtime permissions for one model, the workshop metric namespace, and one table. Existing EKS access and the separate permissions to create and delete a lab table are prerequisites. Do not attach this example unchanged.
 
-For an event, set `TABLE_NAME` to the organizer's existing table with a string partition key named `CaseId`. Skip creation. For a self-managed lab, verify the displayed account and name. Run the following block **once**. It creates a billable [on-demand table](https://docs.aws.amazon.com/cli/latest/reference/dynamodb/create-table.html). Keep the returned ARN as evidence of ownership for cleanup.
+Verify the account, Region, and name. Run the following block **once**. It creates a billable [on-demand table](https://docs.aws.amazon.com/cli/latest/reference/dynamodb/create-table.html). Keep the returned ARN as evidence of ownership for cleanup. Stop if creation fails. Never adopt a conflicting table.
 
 ```bash
 aws dynamodb create-table --region "$AWS_REGION" --table-name "$TABLE_NAME" \
@@ -123,15 +134,21 @@ aws dynamodb create-table --region "$AWS_REGION" --table-name "$TABLE_NAME" \
   --query TableDescription.TableArn --output text
 ```
 
-Stop if creation fails. Never adopt a conflicting table. Both event and self-managed participants can now check the table and initialize the AWS case.
+### Check the table
+
+Both event and self-managed participants can now verify the table.
 
 ```bash
 aws dynamodb wait table-exists --region "$AWS_REGION" --table-name "$TABLE_NAME"
 aws dynamodb describe-table --region "$AWS_REGION" --table-name "$TABLE_NAME" \
-  --query '[Table.TableArn,Table.KeySchema,Table.TableStatus]'
+  --query '[Table.TableArn,Table.KeySchema,Table.AttributeDefinitions,Table.TableStatus]'
+```
+
+Confirm the expected ARN, status `ACTIVE`, and a single string partition key named `CaseId` (`HASH`, type `S`). Then start the live case.
+
+```bash
 new_case accident --live
 pwd
-cat case.json
 ```
 
 **Checkpoint** — Confirm the case ID, mode, and scenario. In live mode also verify the model, table, and cluster. Keep the case directory private.

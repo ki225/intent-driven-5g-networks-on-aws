@@ -2,7 +2,7 @@
 
 # Enable 5G network observability
 
-Establish how the current camera behaves before translating the request for this case. This baseline reproduces the Workshop 2 load. It is a separate, operator-initiated measurement.
+Measure the camera at the Workshop 2 load before translating the dispatcher's request. This gives you a baseline for the current path, independent of the higher rate you might approve later. The operator starts this measurement.
 
 ## 1. Inspect the data path (AWS only)
 
@@ -18,10 +18,11 @@ Record the UPF node and resource usage. Verify that the control center listens o
 
 ```bash
 lab observe
-cat baseline.json
 ```
 
 In live mode, inspect the printed topology before typing `BASELINE`. The CLI sends five pings, then uses [iperf3](https://software.es.net/iperf/invoking.html) for one 30-second UDP stream at 1,200 Kbit/s with 1,200-byte datagrams. The UE binds to `ueTun0`. The client requests the server report and saves its JSON output locally.
+
+Both paths print the observation and save it in `baseline.json`. Compare your values with the replay below.
 
 | Signal | Replay | What it tells you |
 | --- | ---: | --- |
