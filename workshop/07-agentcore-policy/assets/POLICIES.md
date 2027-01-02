@@ -1,10 +1,11 @@
-# Write and test a tool authorization rule
+# Compare the traffic tool permissions
 
-[Return to Workshop 7](../README.md#04-write-a-read-rule) · [AWS lab](AWS.md)
+[Return to Workshop 7](../README.md#04-compare-the-read-permissions) · [AWS lab](AWS.md)
 
 Take one request from the [case file](fixtures/cases.json). Start with
 `read`. The caller has assumed the reader role and wants to inspect a
-snapshot. Write down the three values you would trust for this decision.
+snapshot. Identify the caller, the action and the Gateway. Which values
+can the client choose in the tool arguments?
 
 | Cedar field | Value in this lab | Where it comes from |
 | --- | --- | --- |
@@ -15,9 +16,9 @@ snapshot. Write down the three values you would trust for this decision.
 
 ## Start with one read
 
-Draft a single permission on paper or in a scratch file outside the package.
-Use the assumed-role ARN without a session name. The following placeholders
-are resolved by CloudFormation in the live lab.
+Match the first three rows to this permit for a single read. The assumed-role
+ARN omits the session name. CloudFormation resolves the placeholders in
+the live lab.
 
 ```cedar
 permit(
@@ -27,11 +28,13 @@ permit(
 );
 ```
 
-Which **three other caller–tool pairs** must the lab allow for reads? Extend the rule to cover
-them, then compare your version with [allow-read.cedar](policies/allow-read.cedar).
+Which **three other caller–tool pairs** must the lab allow for reads?
+Compare your prediction with [allow-read.cedar](policies/allow-read.cedar).
 The operator needs both reads and the reader also needs to see the current
 profile. The shared rule tests the principal type before comparing its ID.
 A field such as `role` supplied by a model cannot change this identity.
+
+[Continue to chapter 05 and work out the rate limits](../README.md#05-restrict-the-arguments).
 
 ## Add writes and a hard limit
 
@@ -48,30 +51,13 @@ A field such as `role` supplied by a model cannot change this identity.
    combined budget and looks up snapshot age. The rules here deliberately
    leave the combined budget to the backend so you can observe that check.
 
-## Test the actual policy text locally
-
-**Optional.** The [renderer](aws/render.py) inserts all three rules as
-`!Sub` strings. If you have [uv](https://docs.astral.sh/uv/) and can download
-the test dependencies, run the following in `assets` to evaluate the Cedar
-text and test signed requests locally. The tests mock the network transport.
-
-```bash
-uv run --no-project --with cedarpy==4.12.3 --with boto3 python -B -m unittest -v test_aws
-```
-
-Check that `test_cedar` prints `ok`. It evaluates the rule text using
-fictional IAM identities and a test Gateway. It covers the lower and upper
-limits, a different Gateway, an unrelated principal and an unknown tool.
-Local evaluation cannot verify the AWS-generated schema, role trust or the
-actual Gateway association. Use [the signed probes](AWS.md#3-test-enforcement)
-for those checks on the second pass.
-
 **Review question.** Would the current rate restriction cover another writer
 or an unrelated tool? It applies only to the operator's `apply_traffic_profile`.
 If you add another writer, review the permit and restriction together.
-Rerun the tests whenever a principal or target changes.
+On the second pass, [deploy the rules](AWS.md#2-deploy) and use
+[signed probes](AWS.md#3-test-enforcement) to verify the decisions.
 
 See [AWS Gateway policy behavior](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/use-gateway-with-policy.html)
 and [enforcement modes](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-enforcement-modes.html).
 
-[Return to chapter 04 and compare the callers](../README.md#04-write-a-read-rule).
+[Return to chapter 05 and compare the callers](../README.md#05-restrict-the-arguments).

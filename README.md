@@ -48,7 +48,7 @@ In Workshops 4 and 5 the Gateway provides read-only access to measurements. A lo
 | [4 · Build an agentic 5G control loop with Amazon Bedrock AgentCore](workshop/04-agentic-5g-with-bedrock-agentcore/README.md) | Compare two uplinks, review three agent proposals and test a reversible Linux traffic cap. | 180 min |
 | [5 · Negotiate service levels with Amazon Bedrock AgentCore](workshop/05-multi-agent-negotiation/README.md) | Exchange counteroffers, agree on two sender rates and check loss as well as throughput. | 180 min |
 | [6 · Select a UPF for an ambulance video session](workshop/06-dynamic-upf-selection/README.md) | Compare paths, rebuild a PDU Session and verify the selected UPF at the receiver. | 210 min |
-| [7 · Authorize 5G traffic profile changes with AgentCore Policy](workshop/07-agentcore-policy/README.md) | Compare IAM, Cedar decisions and backend checks using two callers and an isolated profile. | 175 min |
+| [7 · Authorize 5G traffic profile changes with AgentCore Policy](workshop/07-agentcore-policy/README.md) | Compare two callers and trace a rejected write through IAM, Cedar and the backend. | 175 min + 35 optional |
 
 > Don't have an AWS account? Workshops 3–7 include offline replay exercises. Workshop 7 simulates authorization locally. The AWS path evaluates the Cedar policies on a real Gateway.
 

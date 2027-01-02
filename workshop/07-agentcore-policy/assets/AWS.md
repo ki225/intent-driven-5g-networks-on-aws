@@ -6,17 +6,26 @@
 > CloudFormation resources reached `CREATE_COMPLETE`. All three policies
 > passed `FAIL_ON_ANY_FINDINGS` validation and became `ACTIVE`.
 
-After [replay](../README.md#07-test-the-authorization-boundaries), follow steps 1–6 here in order. You will sign requests as two IAM roles. Both can invoke the same Gateway. In `ENFORCE`, only the operator should be able to change a profile. The target writes a disposable DynamoDB row. No packets, subscriber records, EKS workloads or Workshop 4–6 stacks change.
+After [replay](../README.md#09-investigate-one-decision), follow steps 1–6 here in order. You will sign requests as two IAM roles. Both can invoke the same Gateway. In `ENFORCE`, only the operator should be able to change a profile. The target writes a disposable DynamoDB row. No packets, subscriber records, EKS workloads or Workshop 4–6 stacks change.
 
 ## 1. Prepare
 
 Use a private sandbox in a commercial AWS Region with [AgentCore Policy and Gateway](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agentcore-regions.html). Reserve the stack for one person. Both roles share one profile. Budget for [Gateway and Policy requests](https://aws.amazon.com/bedrock/agentcore/pricing/), Lambda, DynamoDB, S3 and CloudWatch. No Runtime or foundation model is needed.
 
-Use Bash, Python 3.10+ with `venv`, zip and AWS CLI v2. Start in `workshop/07-agentcore-policy/assets`. Keep the same terminal for cleanup. Stop after any failed command or unexpected output, return to enforcement if needed and [clean up](#6-clean-up). Set `AWS_PROFILE` to your lab profile for both the CLI and Boto3, or keep the same dedicated lab role.
+Use Bash on Linux or WSL with `python3` (3.10+), `venv`, `zip` and AWS CLI v2.
+On Windows, use the Linux tools inside WSL. The commands use the Linux
+virtual environment path. Start in `workshop/07-agentcore-policy/assets`
+and keep the same terminal for cleanup. If you use a named profile, export
+`AWS_PROFILE` in this shell so the CLI and Boto3 use the same lab identity.
+
+If a command fails, stop and check the error. Return to `ENFORCE` immediately
+if needed. Retry only after correcting the cause. If you stop early or cannot
+recover, [clean up](#6-clean-up) even after a partial deployment.
 
 The deployer needs CloudFormation stack permissions, management of this lab's S3 bucket, table, Lambda function, log group, IAM roles and policies (including PassRole), Gateway, target, policy engine and policies. Include the [AgentCore policy management permissions](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-permissions.html). The probe also needs `sts:AssumeRole` on the new roles and `dynamodb:PutItem` to seed the snapshots. Use a dedicated deployer. A principal with `UpdateGateway` can turn off enforcement.
 
-Allow the deployer to read CloudWatch metrics and inspect the Gateway and its workload identity for cleanup.
+Allow the deployer to read CloudWatch metrics, find and filter events in the
+Lambda log group, and inspect the Gateway and its workload identity for cleanup.
 
 ```bash
 umask 077
@@ -28,7 +37,7 @@ aws cloudformation describe-type --type RESOURCE \
   --type-name AWS::BedrockAgentCore::Policy --query TypeName
 ```
 
-Check the account, caller and Region. Expect `Root` to be `false` and the type to be `AWS::BedrockAgentCore::Policy`. Create a private build directory and save the printed shell settings outside the terminal. They contain no credentials.
+Check the account and caller in your chosen Region. Expect `Root` to be `false` and the type to be `AWS::BedrockAgentCore::Policy`. Create a private build directory and save the printed shell settings outside the terminal. They contain no credentials.
 
 ```bash
 WORK7=$(mktemp -d "$HOME/city7.XXXXXX")
@@ -37,10 +46,9 @@ PY7="$WORK7/env/bin/python"
 declare -p WORK7 PY7 AWS_REGION AWS_DEFAULT_REGION AWS_PAGER
 if [[ -n ${AWS_PROFILE:-} ]]; then declare -p AWS_PROFILE; else echo 'unset AWS_PROFILE'; fi
 "$PY7" -m pip install boto3
-"$PY7" -B -m unittest -v test_aws
 ```
 
-Expect `OK` with two optional Cedar tests skipped unless you installed `cedarpy==4.12.3` in this environment. The [optional local evaluation](POLICIES.md#test-the-actual-policy-text-locally) uses synthetic identities. AWS checks the tool schema during deployment.
+Keep `PY7` for the signed probes and cleanup. AWS checks the [Cedar rules](POLICIES.md#add-writes-and-a-hard-limit) against the tool schema during deployment.
 
 <details><summary>Recover after a disconnect</summary>
 
@@ -141,6 +149,24 @@ gateway7 ENFORCE
 
 Expect `READY`, an engine ARN ending in the `EngineId` output and mode `ENFORCE`. Stop if any value differs.
 
+### Prepare for tracing
+
+**Optional, 5 min.** Can you tell which rule stopped a single write? For this
+exercise use a sandbox where an administrator has already enabled CloudWatch
+Transaction Search. You need permission to configure tracing on this Gateway
+and query `aws/spans`. Trace ingestion, storage and queries can incur charges.
+An X-Ray trace view alone does not confirm that Transaction Search is enabled.
+If any prerequisite is missing, leave shared settings alone. Continue to
+[step 3](#3-test-enforcement), compare metrics and logs in [step 5](#5-inspect-decisions)
+and skip the span queries. Leave trace results unverified.
+
+1. Record the full Gateway ID printed by `gateway7 ENFORCE` and the Region.
+2. In the AgentCore console, open **Gateways** and select that ID. Record the
+   current [Tracing setting](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-configure.html).
+   If it is off, choose **Tracing → Edit → Enable → Save** for this Gateway.
+3. Keep the probe output private. Record the UTC window for each mode. Do
+   [the trace exercise](#trace-the-two-callers) after the last enforcement probe.
+
 ## 3. Test enforcement
 
 The probe signs both listing and invocation requests with
@@ -150,6 +176,10 @@ the probe. It cannot count as evidence that a rule blocked the request.
 
 Predict which calls will change the profile before running [probe.py](aws/probe.py). It assumes each role for its own signed [MCP calls](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/use-gateway-with-policy.html). It seeds `fresh` and `stale` under the deployer identity on each run, then tests both successful and rejected changes. Save the UTC times and caller labels from each probe for [CloudWatch](#5-inspect-decisions).
 
+For separate totals in step 5, keep each probe in a different UTC minute.
+Record its first and last timestamps. If a run spans two minutes, include
+both in its total. Wait only while the Gateway is in `ENFORCE`.
+
 ```bash
 "$PY7" -B aws/probe.py "$SID7" ENFORCE
 ```
@@ -157,10 +187,10 @@ Predict which calls will change the profile before running [probe.py](aws/probe.
 | Evidence | What to look for |
 |---|---|
 | Direct Lambda DryRun | Both roles must receive `AccessDeniedException`. A successful dry run fails the probe without executing Lambda. |
-| `tools/list` | Reader sees two tools. Operator sees four. A listed operation can still be refused for a given input. |
+| `tools/list` | Compare the `Reader list` and `Operator list` lines. Both include the two reads. Only the operator sees `traffic___apply_traffic_profile` and `traffic___restore_traffic_profile`. |
 | Reader applies 5,500 / 1,700 or restores | `DENIED`. No write permit matches. The client calls the tool by name even when it is hidden. |
 | Operator applies 5,500 / 1,700 | `OK`. The two rates use all 7,200 Kbit/s. |
-| Operator exceeds an individual bound | `DENIED`. The explicit forbid wins. |
+| Operator exceeds an individual bound | Look for four `DENIED` results. The pairs 4,999/1,700 and 5,500/999 test the floors. The pairs 6,001/1,000 and 5,000/2,201 test the ceilings. |
 | Operator applies 5,500 / 1,701 | `REJECTED` with `OVER_BUDGET`. Lambda checked the sum after authorization. |
 | Operator requests 5,000 / 1,000 with stale evidence | `REJECTED` with `STALE_SNAPSHOT`. The snapshot was already 300 seconds old when seeded. |
 | Read back, then restore | First 5,500 / 1,700, then 6,000 / 6,000 with no override. |
@@ -187,18 +217,30 @@ set_lab_mode() {
 }
 ```
 
+Wait until the UTC minute containing the last enforcement call has ended.
 Switch the dedicated Gateway to logging and repeat the reader restore.
+Have the next block ready to return to enforcement immediately.
 
 ```bash
 set_lab_mode "${SID7:?}" LOG_ONLY &&
   "$PY7" -B aws/probe.py "$SID7" LOG_ONLY
 ```
 
-Look for the reader's successful restore and `LOG_ONLY checks passed`. **Return to enforcement even if the probe fails.** If the mode cannot be restored, delete the lab stack before continuing.
+**Return to enforcement immediately, even if the probe fails.** If the
+update itself rolled back (`UPDATE_ROLLBACK_COMPLETE`), go directly to
+[step 6 recovery](#6-clean-up) and check the live mode before another update.
+If the mode cannot be restored, delete the isolated stack.
 
 ```bash
-set_lab_mode "${SID7:?}" ENFORCE &&
-  "$PY7" -B aws/probe.py "$SID7" ENFORCE
+set_lab_mode "${SID7:?}" ENFORCE
+```
+
+Confirm `READY` and `ENFORCE`, then look back for the reader's successful
+restore and `LOG_ONLY checks passed`. If the last logging call was in the
+current UTC minute, let that minute end before running the final probe.
+
+```bash
+"$PY7" -B aws/probe.py "${SID7:?}" ENFORCE
 ```
 
 Confirm the same reader restore now yields `DENIED`. [Per-policy LOG_ONLY](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-test-a-policy.html) is a separate control for trying a single rule while other active policies continue to enforce.
@@ -210,6 +252,11 @@ In CloudWatch open **Metrics → All metrics → AWS/Bedrock-AgentCore** in the 
 1. Set the statistic to **Sum** and the period to **1 minute**. Find the UTC minutes containing your probes.
 2. For `AllowDecisions` and `DenyDecisions`, select `OperationName=AuthorizeAction`, `PolicyEngine` (the `EngineId` output), `TargetResource` (the Gateway ID) and `Mode`. Keep discovery (`PartiallyAuthorizeActions`) and per-tool or per-policy series separate.
 3. For `NoDeterminingPolicies`, use only the first three dimensions. This series has no `Mode`. Probes in the same minute share a data point even when their modes differ.
+4. In CloudWatch **Logs → Log groups**, find `/aws/lambda/<function name>`.
+   Use the function name at the end of the stack's `ToolArn` output. Search
+   all log streams for the same UTC window with the filter pattern
+   `"REPORT RequestId"`. Count one matching report per invocation. Why
+   might this count exceed the number of allows?
 
 **Observed results.** We ran each probe in a separate UTC minute on the isolated Gateway. The last column counts Lambda `REPORT` lines in the tool's log group. These counts illustrate one run. Use the signed probe output to identify the caller and outcome of an individual request.
 
@@ -223,9 +270,82 @@ Both roles received `AccessDeniedException` on direct Lambda dry runs. In enforc
 
 Why did five requests reach Lambda in `LOG_ONLY`? The Gateway recorded a denial and still forwarded the reader's restore. It succeeded. After we restored `ENFORCE`, the same request returned `DENIED`. The operator then removed the override. With no `profile` item in DynamoDB, the tool returned its default 6,000/6,000 Kbit/s.
 
-We did not enable tracing. If your administrator already configured it, look for `aws.agentcore.policy.authorization_decision` and `aws.agentcore.policy.determining_policies` in `aws/spans`. Ordinary Gateway logs do not contain authorization decisions. See [Policy metrics and traces](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-policy-metrics.html).
+We did not enable tracing for the run above. The next exercise uses the
+[documented Policy span fields](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-policy-metrics.html).
+Ordinary Gateway application logs omit authorization decisions.
+If you skipped tracing, continue to [cleanup](#6-clean-up).
+
+### Trace the two callers
+
+**Optional, 15 min.** If you [prepared for tracing](#prepare-for-tracing),
+open CloudWatch **Logs Insights** in the same Region. Select `aws/spans` and
+the UTC window for the first `ENFORCE` probe. Choose Logs Insights QL. Replace
+`GATEWAY_ID` with the full ID from step 2, including its suffix.
+
+**What did each caller see?** Run this query. Look for the list containing
+`traffic___apply_traffic_profile`. Which other tool distinguishes the operator?
+
+```text
+fields jsonParse(@message) as s
+| filter s.attributes.`aws.agentcore.policy.target_resource.id` = "GATEWAY_ID"
+| filter ispresent(s.attributes.`aws.agentcore.policy.allowed_tools`) or ispresent(s.attributes.`aws.agentcore.policy.denied_tools`)
+| fields jsonStringify(s.attributes.`aws.agentcore.policy.allowed_tools`) as allowed,
+         jsonStringify(s.attributes.`aws.agentcore.policy.denied_tools`) as denied
+| sort @timestamp asc
+| display @timestamp, s.traceId, s.attributes.`aws.request.id`, allowed, denied
+| limit 50
+```
+
+Compare the two `tools/list` results with the probe. Look for
+`traffic___restore_traffic_profile` alongside apply. An empty array means
+the list was empty. Zero rows leave discovery unverified.
+
+**Which write reached Lambda?** Run the second query with the same ID.
+Compare the reader's apply, the operator's low rate and the extra 1 Kbit/s.
+
+```text
+fields jsonParse(@message) as s
+| filter s.attributes.`aws.agentcore.policy.target_resource.id` = "GATEWAY_ID"
+| filter ispresent(s.attributes.`aws.agentcore.policy.authorization_decision`)
+| fields s.attributes.`aws.agentcore.gateway.policy.mode` as mode,
+         s.attributes.`aws.agentcore.policy.authorization_decision` as decision,
+         s.attributes.`aws.agentcore.policy.authorization_reason` as reason,
+         jsonStringify(s.attributes.`aws.agentcore.policy.determining_policies`) as policies
+| sort @timestamp asc
+| display @timestamp, s.traceId, s.attributes.`aws.request.id`, mode, decision, reason, policies
+| limit 100
+```
+
+Copy a `traceId` from either query. In the same log group and time window,
+replace the query with `filter traceId = "TRACE_ID"`, substituting the
+copied value. Expand the Gateway event for the list or call. Check
+`aws.request.id` and, for a call, `tool.name`. Match the ID to the probe's
+`request_id` when both are available. A trace can contain several calls.
+If the IDs are missing or differ, keep the caller attribution unverified.
+Timestamps alone cannot separate rapid calls.
+
+1. Find a denial. Compare a missing permit with the explicit rate restriction.
+   A denial can have no determining policy. Use the reason and the
+   [rules](POLICIES.md) together.
+2. Find an allowed call. Check its tool result and the probe's readback.
+   The backend can still reject the pair.
+3. Change the window to `LOG_ONLY`. Record the value you actually find for
+   the reader's restore, if available. Compare the mode totals with the
+   successful restore. Keep missing or deferred decisions separate from
+   `ALLOW` and `DENY`.
+
+**No rows?** Check the Region, ID, time range and delivery setting. In a
+private sandbox, inspect a lab span to confirm the exact value of
+`aws.agentcore.policy.target_resource.id` before retrying the filter. Allow
+time for ingestion. Keep the metrics and probe results even if no spans
+arrive. Finish [the troubleshooting cases](../README.md#which-check-stopped-the-change).
 
 ## 6. Clean up
+
+If you enabled tracing in step 2, return the dedicated Gateway's **Tracing**
+setting to its original state before deleting the stack. Check that the
+change took effect, including after an interrupted exercise. Leave Transaction
+Search and the shared `aws/spans` group alone. Existing spans can outlive the stack.
 
 Check the account, stack ARN, table, Gateway, engine and bucket against your recorded values. Save the list of physical resources, the Gateway workload identity ARN from step 2 and any evidence you need before deletion.
 
@@ -256,8 +376,10 @@ after the write checks, even when a check raises an error. A terminated
 process or network outage can still interrupt cleanup.
 
 If the exercise stopped in `LOG_ONLY`, use `set_lab_mode "$SID7" ENFORCE` from
-[step 4](#4-compare-modes) first. For a completed stack, verify the Gateway
-and clear any remaining override. This skips the write trials and leaves
+[step 4](#4-compare-modes) first. If an update ended in `UPDATE_ROLLBACK_COMPLETE`,
+check which mode CloudFormation restored. In that state use only
+`--restore-only` after checking that the live Gateway is ready and enforcing.
+The recovery call clears the override, skips the write trials and leaves
 both snapshots alone.
 
 ```bash
