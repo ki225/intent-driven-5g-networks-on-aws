@@ -8,7 +8,7 @@ The city plans to add cameras. Before changing a 5G network function, observe wh
 
 Keep terminal A open from chapter 06 and the UE running in B. Open **terminal C** on the same host for metrics. If you use the self-paced stack, leave the API relay running in its own terminal.
 
-Use the [chapter 05 shell setup](../05-ran-connectivity/README.md#3-start-one-camera-ue) to copy the kubeconfig path, namespace, AWS Region, and profile settings from A to C. Stop after checking the context and nodes. In **terminal A**, print the current run directory setting.
+Follow [Prepare terminal B](../03-deploy-5g-core/README.md#prepare-terminal-b) using **terminal C** as the new shell. Stop after checking the context and nodes. In **terminal A**, print the current run directory setting.
 
 ```bash
 printf 'export RUN=%q\n' "${RUN:?}"
@@ -94,23 +94,33 @@ Define this function first. It checks the current trial, the evidence marker, th
 
 ```bash
 record_pass() {
-  local started finished rate
+  local started finished rate unit divisor
   [[ -n "${RECOVERY:-}" && "${SAMPLE:-}" == "$RECOVERY"/recovery.* ]] || return 1
   [[ -f "$SAMPLE/stream-complete" && -s "$RECOVERY/new.txt" && ! -e "$RECOVERY/pass.txt" ]] || return 1
   started=$(cat "$RECOVERY/start.txt") || return 1
   finished=$(cat "$SAMPLE/end.txt") || return 1
   [[ "$started" =~ ^[0-9]+$ && "$finished" =~ ^[0-9]+$ ]] || return 1
   (( finished >= started )) || return 1
-  read -rp 'Verified full-run receiver rate in Mbit/s (blank to skip): ' rate || return 1
+  read -rp 'Receiver rate with units, e.g. 1.17 Mbits/sec (blank to skip): ' rate unit || return 1
   [[ "$rate" =~ ^[0-9]+([.][0-9]+)?$ ]] || return 1
-  LC_ALL=C awk -v rate="$rate" 'BEGIN { exit !(rate >= 1.0) }' || return 1
+  case "$unit" in
+    Mbits/sec|Mbit/s) divisor=1 ;;
+    Kbits/sec|Kbit/s) divisor=1000 ;;
+    *) return 1 ;;
+  esac
+  rate=$(LC_ALL=C awk -v r="$rate" -v d="$divisor" 'BEGIN {
+    if (r / d < 1.0) exit 1
+    print r / d
+  }') || return 1
   echo "$SAMPLE" > "$RECOVERY/passing-sample.txt" || return 1
   echo "First passing test completed after $((finished - started)) s at $rate Mbit/s" > "$RECOVERY/pass.txt" || return 1
   cat "$RECOVERY/pass.txt"
 }
 ```
 
-Check `$SAMPLE/camera.txt` and `$SAMPLE/receiver.txt` for the same attempt. Verify the tunnel path, UPF peer, and full 30-second receiver average as in chapter 06. **Only run the next command for a verified receiver rate of at least 1.0 Mbit/s.** Enter the rate in Mbit/s without units. Divide Kbit/s by 1,000 first. Leave the prompt blank if the evidence is inconclusive.
+Follow [chapter 06, step 3](../06-city-traffic/README.md#3-send-the-camera-stream) to verify the tunnel path and match the UDP peer IP, port, and receiver summary in both files for the replacement Pod. Test numbers can restart with a new Pod.
+
+Copy the full 30-second **receiver** rate with its unit, such as `1.17 Mbits/sec`. The function converts `980 Kbits/sec` to 0.98 Mbit/s and rejects it because the target is at least 1.0 Mbit/s. It also rejects a number without a unit. Leave the prompt blank if the evidence is inconclusive.
 
 ```bash
 record_pass || echo "No new pass recorded. Check the trial, evidence, timestamps, and rate."

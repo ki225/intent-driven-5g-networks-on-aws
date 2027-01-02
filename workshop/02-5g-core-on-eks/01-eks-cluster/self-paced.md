@@ -20,7 +20,7 @@ In **terminal A**, start at the repository root. Paste the entire block, includi
   export REGION="$AWS_REGION" LAB="$PWD/workshop/02-5g-core-on-eks" NS=free5gc
   export TF="$LAB/assets/terraform"
   test -f "$TF/main.tf" && echo "Terraform files found"
-  aws sts get-caller-identity
+  aws sts get-caller-identity --query "{Account: Account, Caller: Arn, Root: ends_with(Arn, ':root')}"
   session-manager-plugin --version
   terraform version
   helm version --short
@@ -28,33 +28,60 @@ In **terminal A**, start at the repository root. Paste the entire block, includi
 }
 ```
 
-Confirm the identity and local tools. Choose two different [EKS-compatible Availability Zones](https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html) in your account. Check that Kubernetes 1.35 and the Metrics Server add-on are available.
+Check that `Account` and `Caller` identify your lab account and intended IAM role or user. Expect `Root` to be `false`. If it is `true`, switch to the workshop role or user before continuing. Check the tool versions against the prerequisites.
+
+In `us-east-1`, [EKS excludes the zone with ID `use1-az3`](https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html). Zone names such as `us-east-1a` can map to different IDs across accounts. Select two available zones by filtering out the unsupported ID first.
 
 ```bash
-aws ec2 describe-availability-zones --query 'AvailabilityZones[].[ZoneName,ZoneId,State]' --output table
+read -r ZONE_A ZONE_B <<< "$(aws ec2 describe-availability-zones \
+  --filters Name=state,Values=available Name=zone-type,Values=availability-zone \
+  --query 'sort_by(AvailabilityZones[?ZoneId != `"use1-az3"`], &ZoneName)[:2].ZoneName' \
+  --output text)"
+echo "Lab zones: ${ZONE_A:?} ${ZONE_B:?}"
 aws eks describe-cluster-versions --cluster-versions 1.35 --query 'clusterVersions[0].[clusterVersion,versionStatus || status]'
 aws eks describe-addon-versions --addon-name metrics-server --kubernetes-version 1.35 \
   --query 'addons[0].addonVersions[0].addonVersion'
 ```
 
+Stop unless you see two different zone names, a supported Kubernetes 1.35 release and a Metrics Server add-on version. The central and `edge-a` workers will use the first zone. The receiver on `edge-b` will use the second.
+
 ## 2. Launch the prerequisites
 
-Adjust the example zones if needed. Save the profile, Region, and generated name. The stack and cluster share this name. `CAPABILITY_IAM` acknowledges the roles and instance profile created by the stack.
+Generate one name for both stages. CloudFormation creates the network, relay and IAM resources. Terraform creates the EKS cluster later using the same name.
 
 ```bash
 export STACK="camera-eks-$(date -u +%Y%m%d%H%M%S)"
 export CLUSTER="$STACK"
-echo "$STACK"
+printf 'export AWS_PROFILE=%q AWS_REGION=%q AWS_DEFAULT_REGION=%q AWS_PAGER=""\n' \
+  "$AWS_PROFILE" "$AWS_REGION" "$AWS_DEFAULT_REGION"
+printf 'export REGION=%q STACK=%q CLUSTER=%q LAB=%q TF=%q NS=%q KUBECONFIG=%q\n' \
+  "$REGION" "$STACK" "$CLUSTER" "$LAB" "$TF" "$NS" "$HOME/.kube/$CLUSTER-workshop"
+```
+
+Save both printed lines privately for cleanup. If you lose terminal A, paste them into a new Bash session on the same host and confirm the account and stack. Keep the original Terraform state. Never generate a second name or repeat stack creation to reconnect.
+
+If the cluster already exists, follow [Verify the cluster](README.md#4-verify-the-cluster) to restore the dedicated kubeconfig, look up the relay from the original stack, and restart forwarding if needed. Confirm the lab context before using Helm or kubectl.
+
+In the original terminal A, launch the stack once. `CAPABILITY_IAM` acknowledges the roles and instance profile created by the stack.
+
+```bash
 aws cloudformation create-stack --stack-name "$STACK" \
   --template-body "file://$LAB/assets/prerequisites.yaml" \
-  --parameters ParameterKey=ZoneA,ParameterValue=us-east-1a ParameterKey=ZoneB,ParameterValue=us-east-1b \
+  --parameters ParameterKey=ZoneA,ParameterValue="${ZONE_A:?}" ParameterKey=ZoneB,ParameterValue="${ZONE_B:?}" \
   --capabilities CAPABILITY_IAM --tags Key=Lab,Value="$STACK"
 aws cloudformation wait stack-create-complete --stack-name "$STACK"
 aws cloudformation describe-stacks --stack-name "$STACK" \
   --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output table
 ```
 
-Save the outputs privately for cleanup. If creation fails, check CloudFormation events and go to [chapter 09](../09-cleanup/README.md#4-check-for-remaining-costs).
+Expect nine outputs. Save them privately for cleanup. If the waiter stops before you see them, check the original stack.
+
+```bash
+aws cloudformation describe-stacks --region "${REGION:?}" --stack-name "${STACK:?}" \
+  --query 'Stacks[0].{State:StackStatus,Outputs:Outputs}' --output json
+```
+
+For `CREATE_IN_PROGRESS`, repeat only the wait and output checks. Continue at `CREATE_COMPLETE` once you have all nine outputs. If creation failed, check CloudFormation events and go to [chapter 09](../09-cleanup/README.md#4-check-for-remaining-costs).
 
 ## 3. Prepare the Terraform inputs
 
@@ -65,8 +92,6 @@ stack_output() {
   aws cloudformation describe-stacks --stack-name "$STACK" \
     --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue | [0]" --output text
 }
-RELAY_ID=$(stack_output RelayId)
-export RELAY_ID
 AMI=$(aws ssm get-parameter --output text --query Parameter.Value \
   --name /aws/service/eks/optimized-ami/1.35/amazon-linux-2023/x86_64/standard/recommended/image_id)
 (

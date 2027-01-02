@@ -6,7 +6,7 @@ The city needs a recommendation for its next pilot. Use the same camera target f
 
 ## 1. Record comparable evidence
 
-Use the [single-host report](../../01-5g-core-on-ec2/04-city-traffic/README.md) and your files from chapter 06. Record the first complete run separately from any recovery test. Leave missing measurements blank.
+Use the [single-host report](../../01-5g-core-on-ec2/04-city-traffic/README.md) and your files from chapter 06. Match the node names in each baseline's `placement.txt` to that run's `nodes.txt` for the instance types and Availability Zones. Read the container image IDs from `images.txt`. Record the first complete run separately from any recovery test. Leave missing measurements blank.
 
 | Measure | EC2 · single host | EKS · central UPF | EKS · edge-a UPF |
 | --- | --- | --- | --- |
@@ -24,13 +24,27 @@ Use the [single-host report](../../01-5g-core-on-ec2/04-city-traffic/README.md) 
 
 Keep the payload at 1,200 bytes and the offered load at 1.2 Mbit/s. Collect CPU and memory at the same point in the run. Record the units. For example, `250m` in Kubernetes represents one quarter of a CPU core. Compare like scopes and sampling windows. A Pod measurement excludes the other workloads on its node. Ping RTT includes the return path and differs from one-way camera delay.
 
-Compare the `NODE` column in the two baseline `placement.txt` files from chapter 06. Match workloads by function because Pod names can change. Confirm that the UPF moved from the central worker to the gNB's worker. Record any other services that moved, including those without site selectors. A single pair of measurements cannot establish that the UPF move caused a change in RTT or throughput. Repeat the test under comparable conditions before drawing that conclusion.
+**If you completed both placements**, compare the `NODE` column in the two baseline `placement.txt` files from chapter 06. Match workloads by function because Pod names can change. Confirm that the UPF moved from the central worker to the gNB's worker. Record any other services that moved, including those without site selectors. A single pair of measurements cannot establish that the UPF move caused a change in RTT or throughput. Repeat the test under comparable conditions before drawing that conclusion.
 
 ## 2. Reset the lab for another run
 
 **To compare placement, complete both Run A (`central`) and Run B (`edge-a`).** If you have only the central baseline, use the reset below for Run B. If you stop after one run, report that placement's service result and leave the effect of moving the UPF unresolved. Once you have both runs or choose to stop, skip to step 3.
 
-Save the current run outside the cluster, including its placement, image IDs, and recovery measurements. This reset deletes the lab subscriber and active sessions. Verify the context and lab releases as in [chapter 09](../09-cleanup/README.md). Stop the UE in terminal B with **Ctrl+C**.
+**Resetting after a UPF replacement in chapter 06?** Skip the Run A check and go to [Reset the workloads](#reset-the-workloads) at the current site.
+
+Before starting Run B, keep a reference to Run A in terminal A. Chapter 03 will assign a new directory to `RUN`. Check the files for the completed baseline and keep any recovery measurements with them.
+
+```bash
+RUN_A=${RUN:?}
+printf 'Run A evidence: %s\n' "$RUN_A"
+ls "$RUN_A/nodes.txt" "$RUN_A"/baseline.*/{stream-complete,camera.txt,receiver.txt,placement.txt,images.txt}
+```
+
+Use the baseline directory with a `stream-complete` marker and all four reports. The reference lasts only for this shell session. Save the worksheet and the measurements you need outside temporary storage. Avoid copying the whole run directory because rendered manifests may contain Secrets.
+
+### Reset the workloads
+
+This reset deletes the lab subscriber and active sessions. Verify the context and lab releases as in [chapter 09](../09-cleanup/README.md). Stop the UE in terminal B with **Ctrl+C**.
 
 ```bash
 kubectl config current-context
@@ -52,7 +66,7 @@ Wait until all lab Pods have gone. Choose the next placement.
 - **Run B after a central baseline.** Run `export UPF_SITE=edge-a`.
 - **Recovery after UPF replacement.** Leave `UPF_SITE` at the original site. Treat this as a fresh run and exclude the reset from receiver recovery timing.
 
-Resume at **[chapter 03, step 2](../03-deploy-5g-core/README.md)** to rebuild the Helm arguments and use a fresh results directory. Expect the UPF selector to match `$UPF_SITE`. Verify placement, recreate the subscriber, and repeat chapters 05–06. For comparable recovery results, repeat **chapter 07, steps 1–3** on Run B before scaling. Mark both recovery rows `Not measured` if you skip this exercise. Return here with both reports. Check that the image IDs and other test conditions match before attributing a difference to placement.
+Resume at **[chapter 03, step 2](../03-deploy-5g-core/README.md#2-inspect-the-release)** to rebuild the Helm arguments and use a fresh results directory. Expect the UPF selector to match `$UPF_SITE`. Verify placement, recreate the subscriber, and repeat chapters 05–06. For comparable recovery results, repeat **chapter 07, steps 1–3** on Run B before scaling. Leave unmeasured recovery rows blank. Return here with both reports. Check that the image IDs and other test conditions match before attributing a difference to placement.
 
 ## 3. Interpret an example
 

@@ -25,6 +25,25 @@ kubectl create namespace "$NS"
 export UPF_SITE=central
 ```
 
+### Optional check of your Kubernetes permissions
+
+<details><summary>Compare the operator and a monitoring client (5 min)</summary>
+
+Before installing the chart, predict which checks would pass for a monitoring client that can only list Pods. Then run them **as your current lab operator** in terminal A.
+
+```bash
+kubectl auth can-i list pods -n "${NS:?}"
+kubectl auth can-i create pods --subresource=exec -n "${NS:?}"
+```
+
+[`kubectl auth can-i`](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/) asks the Kubernetes API for a permission decision without running anything inside a Pod. A cluster administrator should see two `yes` answers. The monitoring client would see `yes`, then `no`. If your answers differ, check the context and the assigned lab permissions with the organizer.
+
+IAM controls AWS API calls such as creating the cluster. For Kubernetes operations, an [EKS access entry](https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html) can associate an IAM principal with an EKS access policy or with groups granted permissions through Kubernetes role-based access control (RBAC).
+
+In Workshops 4 and 5, the local controller runs commands in Pods. Agents read measurements through a tool. Keep the operator's kubeconfig private and avoid granting agents [`cluster-admin`](https://kubernetes.io/docs/concepts/security/rbac-good-practices/).
+
+</details>
+
 ## 2. Inspect the release
 
 [The lab values](../assets/core.yaml) choose a single UPF, disable the upstream local volume, and keep MongoDB data in temporary storage. Replacing the database Pod can erase the subscriber. Use a private working directory for rendered manifests because charts can include Secrets.
@@ -43,7 +62,29 @@ The upstream chart selects the UPF's outgoing interface by looking for a Calico 
 
 ## 3. Install and check service discovery
 
-To monitor startup, first [prepare terminal B](../05-ran-connectivity/README.md#3-start-one-camera-ue) through the node check only. Leave the UE for chapter 05. Start the install in **terminal A**. Helm waits up to 12 minutes for the release.
+### Prepare terminal B
+
+You will monitor startup here, then run the camera UE in chapter 05. In **terminal A**, print the lab settings. The commands include the profile name when configured and omit credentials.
+
+```bash
+printf 'export KUBECONFIG=%q NS=%q AWS_REGION=%q\n' "$KUBECONFIG" "$NS" "$REGION"
+if [[ -n ${AWS_PROFILE:-} ]]; then
+  printf 'export AWS_PROFILE=%q\n' "$AWS_PROFILE"
+else
+  echo 'unset AWS_PROFILE'
+fi
+```
+
+Open **terminal B** on the same host as A, using the same Linux account. Paste both printed lines. If your lab uses an instance role, continue with that role. Check that both terminals point to the same lab cluster and that all three workers are Ready.
+
+```bash
+kubectl config current-context
+kubectl get nodes -L lab-site
+```
+
+### Install the chart
+
+Start the install in **terminal A**. Helm waits up to 12 minutes for the release.
 
 ```bash
 helm install free5gc-helm "$CHARTS/charts/free5gc" "${core_args[@]}" --wait --timeout 12m
