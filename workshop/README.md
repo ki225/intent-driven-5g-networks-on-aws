@@ -61,3 +61,11 @@ Would switching paths improve ambulance video? Compare receiver measurements, se
 Can a reader apply the same rates as an operator? Change the caller, the rates and the age of the evidence one at a time. Trace each outcome through IAM, AgentCore Gateway and the backend. Compare logging with enforcement and restore the lab profile.
 
 [Start the lab](07-agentcore-policy/README.md) · [Read the rules](07-agentcore-policy/assets/POLICIES.md) · [Deploy on AWS](07-agentcore-policy/assets/AWS.md) · [Clean up](07-agentcore-policy/README.md#10-clean-up)
+
+## [Workshop 8 · Evaluate 5G decisions with Amazon Bedrock AgentCore](08-agentcore-evaluation/README.md)
+
+**180 minutes** · Python 3.10+ for replay · Amazon Bedrock for new proposals · Optional two-UE trial
+
+Two approaches return a pair in two of three cases. Did they make the same mistake? Read the votes, check each pair and measure what the receivers actually got.
+
+[Start the lab](08-agentcore-evaluation/README.md) · [Compare decisions on AWS](08-agentcore-evaluation/assets/AWS.md) · [Clean up](08-agentcore-evaluation/README.md#11-clean-up)
