@@ -1,5 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: City 5G agent review - AgentCore Runtime, Gateway, read-only snapshot tool
+Description: City 5G agent review with a read-only snapshot tool and optional Workshop 4 authorization exercise
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
 
 Parameters:
   ModelId:
@@ -17,6 +20,14 @@ Parameters:
     Type: String
     Default: city5g_agents
     AllowedPattern: "[a-zA-Z][a-zA-Z0-9_]{0,47}"
+  SnapshotMode:
+    Type: String
+    Default: "OFF"
+    AllowedValues: ["OFF", LOG_ONLY, ENFORCE]
+    Description: Leave OFF for the standard Workshop 4 and Workshop 5 stacks.
+
+Conditions:
+  SnapshotExercise: !Not [!Equals [!Ref SnapshotMode, "OFF"]]
 
 Resources:
   Table:
@@ -60,8 +71,22 @@ Resources:
         Variables:
           TABLE_NAME: !Ref Table
 
+  SnapshotEngine:
+    Type: AWS::BedrockAgentCore::PolicyEngine
+    Condition: SnapshotExercise
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Isolate authorization decisions within this temporary stack.
+        must: [Use a distinct RuntimeName for each lab.]
+    Properties:
+      Name: !Ref RuntimeName
+
   GatewayRole:
     Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: The gateway evaluates snapshot requests before calling Lambda.
+        must: [Avoid a role dependency on the gateway it serves.]
     Properties:
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
@@ -79,14 +104,40 @@ Resources:
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource: !GetAtt Tool.Arn
+        - !If
+          - SnapshotExercise
+          - PolicyName: evaluate-snapshot
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - bedrock-agentcore:AuthorizeAction
+                    - bedrock-agentcore:PartiallyAuthorizeActions
+                  Resource:
+                    - !GetAtt SnapshotEngine.PolicyEngineArn
+                    - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${AWS::StackName}-gateway-*
+                - Effect: Allow
+                  Action: bedrock-agentcore:GetPolicyEngine
+                  Resource: !GetAtt SnapshotEngine.PolicyEngineArn
+          - !Ref AWS::NoValue
 
   Gateway:
     Type: AWS::BedrockAgentCore::Gateway
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Workshops 4 and 5 use the same IAM-authenticated MCP endpoint design.
+        must: [Keep the snapshot exercise opt-in.]
     Properties:
       Name: !Sub ${AWS::StackName}-gateway
       ProtocolType: MCP
       AuthorizerType: AWS_IAM
       RoleArn: !GetAtt GatewayRole.Arn
+      PolicyEngineConfiguration: !If
+        - SnapshotExercise
+        - Arn: !GetAtt SnapshotEngine.PolicyEngineArn
+          Mode: !Ref SnapshotMode
+        - !Ref AWS::NoValue
 
   Target:
     Type: AWS::BedrockAgentCore::GatewayTarget
@@ -108,6 +159,27 @@ Resources:
                     Properties:
                       snapshot_id: {Type: string}
                     Required: [snapshot_id]
+
+  SnapshotRead:
+    Type: AWS::BedrockAgentCore::Policy
+    Condition: SnapshotExercise
+    DependsOn: Target
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Demonstrate that a listed tool can reject a particular snapshot ID.
+        must: [Only the Runtime role can read through this rule.]
+    Properties:
+      Name: ReadLabSnapshots
+      PolicyEngineId: !GetAtt SnapshotEngine.PolicyEngineId
+      ValidationMode: FAIL_ON_ANY_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub |
+            permit(
+              principal == AgentCore::IamEntity::"arn:${AWS::Partition}:sts::${AWS::AccountId}:assumed-role/${RuntimeRole}",
+              action == AgentCore::Action::"snapshots___get_snapshot",
+              resource == AgentCore::Gateway::"${Gateway.GatewayArn}"
+            ) unless { context.input.snapshot_id like "0000000000000*" };
 
   RuntimeRole:
     Type: AWS::IAM::Role
@@ -183,6 +255,12 @@ Resources:
               StringEquals: {"cloudwatch:namespace": City5G/Agentic}
 
 Outputs:
+  SnapshotEngineId:
+    Condition: SnapshotExercise
+    Value: !GetAtt SnapshotEngine.PolicyEngineId
+  SnapshotGatewayId:
+    Condition: SnapshotExercise
+    Value: !GetAtt Gateway.GatewayIdentifier
   TableName:
     Value: !Ref Table
   RuntimeArn:

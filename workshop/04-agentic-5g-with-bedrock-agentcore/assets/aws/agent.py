@@ -30,17 +30,25 @@ def check_id(snapshot_id):
     return snapshot_id
 
 
+def is_snapshot_tool(name):
+    return name == "get_snapshot" or name.endswith("___get_snapshot")
+
+
 def snapshot_read(messages, snapshot_id):
     """Return what get_snapshot really returned in this conversation, not what the model says."""
     blocks = [block for message in messages for block in message["content"]]
-    calls = {b["toolUse"]["toolUseId"] for b in blocks
-             if "toolUse" in b and b["toolUse"]["name"].endswith("get_snapshot")}
-    reads = [json.loads("".join(part.get("text", "") for part in b["toolResult"]["content"]))
-             for b in blocks
-             if "toolResult" in b and b["toolResult"]["toolUseId"] in calls
-             and b["toolResult"].get("status") == "success"]
-    if not reads or any(read != reads[0] or read.get("snapshot_id") != snapshot_id
-                        for read in reads):
+    uses = [b["toolUse"] for b in blocks if "toolUse" in b]
+    calls = {use["toolUseId"] for use in uses if is_snapshot_tool(use["name"])}
+    if uses and not calls:
+        raise RuntimeError("A specialist did not read the requested snapshot (unrelated tools only)")
+    results = [b["toolResult"] for b in blocks
+               if "toolResult" in b and b["toolResult"]["toolUseId"] in calls]
+    reads = [json.loads("".join(part.get("text", "") for part in result["content"]))
+             for result in results if result.get("status") == "success"]
+    if not reads and any(result.get("status") == "error" for result in results):
+        raise RuntimeError("get_snapshot call failed. Check Gateway decisions and Lambda logs.")
+    if not reads or any(not isinstance(read, dict) or read.get("snapshot_id") != snapshot_id
+                        or read != reads[0] for read in reads):
         raise RuntimeError("A specialist did not read the requested snapshot")
     return reads[0]
 
@@ -85,6 +93,13 @@ def run_roles(payload, choices, prompts, reviewer):
     return with_gateway(payload, review_roles)
 
 
+def snapshot_tools(gateway):
+    tools = [t for t in gateway.list_tools_sync() if is_snapshot_tool(t.tool_name)]
+    if not tools:
+        raise RuntimeError("get_snapshot missing from tools/list. Check target and caller access.")
+    return tools
+
+
 def with_gateway(payload, handler):
     """Share model and signed Gateway setup across workshop entry points."""
     import boto3
@@ -115,11 +130,7 @@ def with_gateway(payload, handler):
                          max_tokens=1000, temperature=0)
     gateway = MCPClient(lambda: streamablehttp_client(url, auth=SigV4()))
     with gateway:
-        tools = [t for t in gateway.list_tools_sync() if t.tool_name.endswith("get_snapshot")]
-        if not tools:
-            raise RuntimeError("Gateway did not offer get_snapshot")
-
-        return handler(snapshot_id, model, gateway, tools)
+        return handler(snapshot_id, model, gateway, snapshot_tools(gateway))
 
 
 if __name__ == "__main__":
