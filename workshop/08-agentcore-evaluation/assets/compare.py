@@ -125,6 +125,7 @@ def trial(s, arm, ask):
 def save(path, data):
     with path.open("x", encoding="utf-8") as out:
         json.dump(data, out, indent=2, allow_nan=False)
+        out.write("\n")
 
 
 def run(folder, cases, repeats, model=None, instruction=SINGLE):
